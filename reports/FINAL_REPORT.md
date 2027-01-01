@@ -141,20 +141,18 @@ The unified patch [`patches/sglang-rocm-vgx-optimizations.patch`](../patches/sgl
 
 ---
 
-## 6. Upstream PR Status & `v6` Follow-Up Roadmap
+## 6. Live Upstream `sgl-project/sglang` PRs (All 6 Strictly Zero-CUDA-Footprint)
 
-Four strictly zero-CUDA-footprint PRs covering the `v5` foundation are already **live on `sgl-project/sglang`** (see [`reports/UPSTREAM_PRS.md`](UPSTREAM_PRS.md)):
-1. **[PR #63920](https://github.com/sgl-project/sglang/pull/63920)** — `CudaVideoEncoder` GPU `yuv420p` silent CPU fallback fix (`ffmpeg.py`, `encoder.py`).
-2. **[PR #63919](https://github.com/sgl-project/sglang/pull/63919)** — CDNA 4 SDMA twin-engine pairing, zero-copy pack/merge & `mha_v4` tail-split (`sdma_a2a.py`, `aiter.py`, `ipc_a2a_multi.py`, `envs.py`).
-3. **[PR #63922](https://github.com/sgl-project/sglang/pull/63922)** — ROCm diffusion fused HIP/Triton kernels & pure-FP32 NHWC Wan VAE (`qknorm_rope`, norm+scale/shift, interleaved RoPE, `rocm.py`, `minimax_h3.py`, `wanvideo.py`).
-4. **[PR #63921](https://github.com/sgl-project/sglang/pull/63921)** — `gfx950` Online FP8 (`--quantization fp8`) diffusion linear fusion (`fused_act_fp8_triton.py`, `fp8.py`, `linear.py`, `layernorm.py`).
+All 6 standalone, `ruff`-clean, real-MI355X `pytest`-verified PRs covering the full `v6` roofline stack are **live on `sgl-project/sglang`** (see [`reports/UPSTREAM_PRS.md`](UPSTREAM_PRS.md)):
+1. **[PR #63920](https://github.com/sgl-project/sglang/pull/63920)** *(updated to `v6`)* — Default-on hybrid `mha_v4` (`_TAIL_MAX_SPLIT_ROWS=2048` + `kv_splits="auto"`), pure-FP32 NHWC Wan VAE + `gfx950` native ops & ROCm zero-cat `EncodeWhileDecoding` streaming, and ROCm Triton norm (`31 passed, 5 subtests`).
+2. **[PR #63919](https://github.com/sgl-project/sglang/pull/63919)** — CDNA 4 SDMA twin-engine pairing `(2k, 2k+1)`, zero-copy Triton pack/merge & `gfx950` head-group schedules (`10 passed`).
+3. **[PR #63922](https://github.com/sgl-project/sglang/pull/63922)** — MiniMax-H3 single-launch HIP QK-Norm+RoPE+SDMA pack kernel (`QKNormRopePackSdmaQKVKernel`) & SDMA fused-MHA overlap (`2 passed`).
+4. **[PR #63921](https://github.com/sgl-project/sglang/pull/63921)** *(updated to `v6`)* — `gfx950` Online FP8 (`--quantization fp8`) FlyDSL 8-wave preshuffled GEMM + zero-cost bias-fused Triton activation/norm quantization (`55 passed, 2 skipped`).
+5. **[PR #63989](https://github.com/sgl-project/sglang/pull/63989)** *(new `v6`)* — Wan2.2 3-group split-post SDMA fused-MHA overlap `(1,8,1)/(2,6,2)/(4,12,4)` in standalone modules (`sdma_wan3g_a2a.py`, `rocm_wan_sdma_pack_triton.py`) with zero conflict against `#63919`/`#63922`/`#60106` (`43 passed`).
+6. **[PR #63990](https://github.com/sgl-project/sglang/pull/63990)** *(new `v6`)* — Explicit opt-in quantized `mha_v4` attention (`SGLANG_ROCM_MHA_V4_FP8_MODE=mxfp8|...`, strictly default OFF) decoupled from lossless BF16 `#63920` (`20 passed`).
 
-**`v6` Roofline Additions (in [`patches/sglang-rocm-vgx-optimizations.patch`](../patches/sglang-rocm-vgx-optimizations.patch), ready as follow-up PRs once `#63919–#63922` land):**
-- FlyDSL 8-wave preshuffled FP8 GEMMs + zero-cost Triton bias fusion (`fp8.py`, `minimax_h3.py`, `wanvideo.py`, `fused_act_fp8_triton.py`, `rocm_norm_scale_shift_triton.py`).
-- Wan2.2 3-group split-post fused-MHA SDMA `(1,8,1)/(2,6,2)/(4,12,4)` (`sdma_a2a.py`, `wanvideo.py`, `rmsnorm_interleaved_rope_triton.py`).
-- Hybrid `mha_v4` (`kv_splits="auto"`) + opt-in `SGLANG_ROCM_MHA_V4_FP8_MODE=mxfp8` (`aiter.py`).
-- `gfx950` pure-FP32 Wan VAE kernels & `EncodeWhileDecoding` zero-cat streaming (`wanvae.py`, `encode_while_decoding.py`).
-- Staged InferenceX recipes in [`patches/inferencex-amd-vgx-recipes.patch`](../patches/inferencex-amd-vgx-recipes.patch) + [`recipes/`](../recipes/).
+- Community PR `#62079` already covers the `CudaVideoEncoder` GPU `yuv420p` fix (`ffmpeg.py`, `encoder.py`).
+- Staged InferenceX VGX recipes remain ready in [`patches/inferencex-amd-vgx-recipes.patch`](../patches/inferencex-amd-vgx-recipes.patch) + [`recipes/`](../recipes/).
 
 ---
 
