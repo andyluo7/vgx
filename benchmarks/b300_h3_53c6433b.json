@@ -1,0 +1,22 @@
+{
+  "host": "b300-8gpu-node",
+  "hardware": "NVIDIA B300 SXM6 AC",
+  "image": "lmsysorg/sglang-nightly:nightly-dev-20261231-53c6433b",
+  "spec": "h3-v2.yaml",
+  "set": "release-v2",
+  "max_cases": 3,
+  "results": {
+    "bf16": {
+      "1": {"p50_s": 120.988, "min_s": 120.910, "max_s": 121.550, "warmup_s": 130.971, "measured_s": [121.550, 120.988, 120.910], "valid": 3},
+      "2": {"p50_s": 61.805, "min_s": 61.799, "max_s": 61.994, "warmup_s": 70.189, "measured_s": [61.994, 61.799, 61.805], "valid": 3},
+      "4": {"p50_s": 32.381, "min_s": 32.340, "max_s": 32.478, "warmup_s": 40.013, "measured_s": [32.478, 32.381, 32.340], "valid": 3},
+      "8": {"p50_s": 17.171, "min_s": 17.158, "max_s": 17.256, "warmup_s": 24.536, "measured_s": [17.256, 17.158, 17.171], "valid": 3}
+    },
+    "fp8": {
+      "1": {"p50_s": 109.264, "min_s": 109.188, "max_s": 109.425, "warmup_s": 116.306, "measured_s": [109.425, 109.264, 109.188], "valid": 3},
+      "2": {"p50_s": 55.941, "min_s": 55.892, "max_s": 56.074, "warmup_s": 62.686, "measured_s": [56.074, 55.892, 55.941], "valid": 3},
+      "4": {"p50_s": 28.286, "min_s": 28.201, "max_s": 28.378, "warmup_s": 35.086, "measured_s": [28.378, 28.286, 28.201], "valid": 3},
+      "8": {"p50_s": 15.038, "min_s": 15.031, "max_s": 15.038, "warmup_s": 21.920, "measured_s": [15.031, 15.038, 15.038], "valid": 3}
+    }
+  }
+}

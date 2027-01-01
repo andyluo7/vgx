@@ -1,0 +1,87 @@
+{
+  "device": "NVIDIA B300 SXM6 AC (sm_103, 275 GB)",
+  "host": "b300-8gpu-node",
+  "image": "lmsysorg/sglang-nightly:nightly-dev-20261231-53c6433b",
+  "runtime_revision": "53c6433b00000000000000000000000000000000",
+  "spec": "wan22-v2.yaml",
+  "set": "release-v1",
+  "flow_shift": 12.0,
+  "max_cases": 3,
+  "warmup": 1,
+  "bf16": {
+    "1": {
+      "topology": "tp1 (cfg=1, ulysses=1)",
+      "ready_s": 47.29,
+      "warmup_s": [348.941],
+      "measured_s": [347.605, 347.79, 346.147],
+      "p50_s": 347.605,
+      "min_s": 346.147,
+      "max_s": 347.79
+    },
+    "2": {
+      "topology": "cfg2 (cfg=2, ulysses=1)",
+      "ready_s": 49.88,
+      "warmup_s": [174.425],
+      "measured_s": [174.805, 175.614, 174.846],
+      "p50_s": 174.846,
+      "min_s": 174.805,
+      "max_s": 175.614
+    },
+    "4": {
+      "topology": "cfg2-ulysses2 (cfg=2, ulysses=2)",
+      "ready_s": 55.97,
+      "warmup_s": [89.939],
+      "measured_s": [89.696, 89.993, 89.847],
+      "p50_s": 89.847,
+      "min_s": 89.696,
+      "max_s": 89.993
+    },
+    "8": {
+      "topology": "cfg2-ulysses4 (cfg=2, ulysses=4)",
+      "ready_s": 76.05,
+      "warmup_s": [45.785],
+      "measured_s": [45.254, 45.258, 45.16],
+      "p50_s": 45.254,
+      "min_s": 45.16,
+      "max_s": 45.258
+    }
+  },
+  "fp8": {
+    "1": {
+      "topology": "tp1 (cfg=1, ulysses=1)",
+      "ready_s": 51.19,
+      "warmup_s": [321.439],
+      "measured_s": [320.264, 320.676, 319.526],
+      "p50_s": 320.264,
+      "min_s": 319.526,
+      "max_s": 320.676
+    },
+    "2": {
+      "topology": "cfg2 (cfg=2, ulysses=1)",
+      "ready_s": 56.02,
+      "warmup_s": [160.888],
+      "measured_s": [160.97, 161.623, 161.249],
+      "p50_s": 161.249,
+      "min_s": 160.97,
+      "max_s": 161.623
+    },
+    "4": {
+      "topology": "cfg2-ulysses2 (cfg=2, ulysses=2)",
+      "ready_s": 61.04,
+      "warmup_s": [83.316],
+      "measured_s": [82.795, 83.17, 83.074],
+      "p50_s": 83.074,
+      "min_s": 82.795,
+      "max_s": 83.17
+    },
+    "8": {
+      "topology": "cfg2-ulysses4 (cfg=2, ulysses=4)",
+      "ready_s": 77.69,
+      "warmup_s": [42.55],
+      "measured_s": [42.144, 42.141, 41.937],
+      "p50_s": 42.141,
+      "min_s": 41.937,
+      "max_s": 42.144
+    }
+  }
+}

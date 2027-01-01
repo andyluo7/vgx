@@ -1,0 +1,61 @@
+{
+  "device": "AMD Instinct MI350X VF (gfx950, 256 CUs)",
+  "host": "mi350x-8gpu-node",
+  "image": "rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231",
+  "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+  "spec": "h3-v2.yaml",
+  "set": "release-v2",
+  "max_cases": 3,
+  "warmup": 1,
+  "precision": "bf16",
+  "results": {
+    "1": {
+      "hardware_label": "mi350x_h3_bf16_g1_dec31_7ea45bc4",
+      "ready_s": 101.06,
+      "warmup_s": [171.514],
+      "measured_s": [163.922, 164.056, 163.593],
+      "p50_s": 163.922,
+      "min_s": 163.593,
+      "max_s": 164.056,
+      "psnr_mean_db": 19.159,
+      "psnr_pottery_db": 25.881,
+      "projected_mi355x_p50_s": 139.46
+    },
+    "2": {
+      "hardware_label": "mi350x_h3_bf16_g2_dec31_7ea45bc4",
+      "ready_s": 84.05,
+      "warmup_s": [110.813],
+      "measured_s": [104.353, 104.424, 104.597],
+      "p50_s": 104.424,
+      "min_s": 104.353,
+      "max_s": 104.597,
+      "psnr_mean_db": 18.509,
+      "psnr_pottery_db": 24.930,
+      "projected_mi355x_p50_s": 86.92
+    },
+    "4": {
+      "hardware_label": "mi350x_h3_bf16_g4_dec31_7ea45bc4",
+      "ready_s": 91.39,
+      "warmup_s": [59.693],
+      "measured_s": [49.784, 49.812, 49.780],
+      "p50_s": 49.784,
+      "min_s": 49.780,
+      "max_s": 49.812,
+      "psnr_mean_db": 18.499,
+      "psnr_pottery_db": 25.077,
+      "projected_mi355x_p50_s": 41.20
+    },
+    "8": {
+      "hardware_label": "mi350x_h3_bf16_g8_dec31_7ea45bc4",
+      "ready_s": 200.55,
+      "warmup_s": [34.122],
+      "measured_s": [23.807, 23.922, 24.024],
+      "p50_s": 23.922,
+      "min_s": 23.807,
+      "max_s": 24.024,
+      "psnr_mean_db": 18.132,
+      "psnr_pottery_db": 24.154,
+      "projected_mi355x_p50_s": 19.14
+    }
+  }
+}

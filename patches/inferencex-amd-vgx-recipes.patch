@@ -1,0 +1,626 @@
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-bf16/video/agg-ulysses.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-bf16/video/agg-ulysses.yaml
+--- a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-bf16/video/agg-ulysses.yaml
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-bf16/video/agg-ulysses.yaml
+@@ -37,7 +37,6 @@
+       - --warmup-resolutions
+       - 1344x768
+       - --disable-conditioning-cache
+-      # The v1.0.0 image does not log the seed by default; the work attestation compares it.
+       - --log-requests
+       - --log-requests-level
+       - "1"
+@@ -52,7 +51,7 @@
+       - --dit-cpu-offload
+       - "false"
+     env:
+-      VIDEO_RUNTIME_REVISION: 994642fbc8dbae7c9e8ebdb1dbcc9d258f4a0b34
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
+       SGLANG_USE_AITER: "1"
+       # The image defaults quick all-reduce to INT8.
+       ROCM_QUICK_REDUCE_QUANTIZATION: NONE
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-fp8/video/agg-ulysses.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-fp8/video/agg-ulysses.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/h3/sglang/mi355x-fp8/video/agg-ulysses.yaml
+@@ -0,0 +1,61 @@
++schema: 2
++name: h3-sglang-agg-ulysses-fp8
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --model-variant
++      - fl2va
++      - --quantization
++      - fp8
++      - --num-gpus
++      - "{gpus_per_node}"
++      - --ulysses-degree
++      - "{gpus_per_node}"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      - --warmup-resolutions
++      - 1344x768
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      # The image defaults quick all-reduce to INT8.
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 1800
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-tp1.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-tp1.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-tp1.yaml
+@@ -0,0 +1,63 @@
++schema: 2
++name: wan22-sglang-agg-tp1
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --num-gpus
++      - "{gpus_per_node}"
++      # Deployment only: one GPU runs both CFG branches with no sequence parallelism.
++      - --cfg-parallel-size
++      - "1"
++      - --ulysses-degree
++      - "1"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      # SGLang takes the UniPC shift from this flag and ignores the request field.
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      # The image defaults quick all-reduce to INT8.
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2.yaml
+@@ -0,0 +1,63 @@
++schema: 2
++name: wan22-sglang-agg-cfg2
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --num-gpus
++      - "{gpus_per_node}"
++      # Deployment only: CFG branches on two GPUs, no sequence parallelism.
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "1"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      # SGLang takes the UniPC shift from this flag and ignores the request field.
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      # The image defaults quick all-reduce to INT8.
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses2.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses2.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses2.yaml
+@@ -0,0 +1,63 @@
++schema: 2
++name: wan22-sglang-agg-cfg2-ulysses2
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --num-gpus
++      - "{gpus_per_node}"
++      # Deployment only: CFG branches on two GPU groups, Ulysses sequence parallelism within each.
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "2"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      # SGLang takes the UniPC shift from this flag and ignores the request field.
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      # The image defaults quick all-reduce to INT8.
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses4.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses4.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-bf16/video/agg-cfg2-ulysses4.yaml
+@@ -0,0 +1,63 @@
++schema: 2
++name: wan22-sglang-agg-cfg2-ulysses4
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --num-gpus
++      - "{gpus_per_node}"
++      # Deployment only: CFG branches on two GPU groups, Ulysses sequence parallelism within each.
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "4"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      # SGLang takes the UniPC shift from this flag and ignores the request field.
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      # The image defaults quick all-reduce to INT8.
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-tp1.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-tp1.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-tp1.yaml
+@@ -0,0 +1,62 @@
++schema: 2
++name: wan22-sglang-agg-tp1-fp8
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --quantization
++      - fp8
++      - --num-gpus
++      - "{gpus_per_node}"
++      - --cfg-parallel-size
++      - "1"
++      - --ulysses-degree
++      - "1"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2.yaml
+@@ -0,0 +1,62 @@
++schema: 2
++name: wan22-sglang-agg-cfg2-fp8
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --quantization
++      - fp8
++      - --num-gpus
++      - "{gpus_per_node}"
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "1"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses2.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses2.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses2.yaml
+@@ -0,0 +1,62 @@
++schema: 2
++name: wan22-sglang-agg-cfg2-ulysses2-fp8
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --quantization
++      - fp8
++      - --num-gpus
++      - "{gpus_per_node}"
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "2"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600
+diff --git a/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses4.yaml b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses4.yaml
+new file mode 100644
+--- /dev/null
++++ b/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/wan22/sglang/mi355x-fp8/video/agg-cfg2-ulysses4.yaml
+@@ -0,0 +1,62 @@
++schema: 2
++name: wan22-sglang-agg-cfg2-ulysses4-fp8
++
++resources:
++  gpu_type: mi355x
++
++services:
++  - name: video-server
++    args:
++      - --model-view
++      - snapshot
++      - --
++      - /opt/venv/bin/python3
++      - -m
++      - evaluator.srt_selected
++      - serve
++      - --model-type
++      - diffusion
++      - --model-path
++      - "{model_path}"
++      - --model-id
++      - "{model_id}"
++      - --revision
++      - "{model_revision}"
++      - --quantization
++      - fp8
++      - --num-gpus
++      - "{gpus_per_node}"
++      - --cfg-parallel-size
++      - "2"
++      - --ulysses-degree
++      - "4"
++      - --tp-size
++      - "1"
++      - --attention-backend
++      - aiter
++      - --encoder-parallel
++      - auto
++      - --flow-shift
++      - "12.0"
++      - --warmup-resolutions
++      - 1280x720
++      - --disable-conditioning-cache
++      - --log-requests
++      - --log-requests-level
++      - "1"
++      - --performance-mode
++      - speed
++      - --host
++      - 0.0.0.0
++      - --port
++      - "30283"
++      - --enable-torch-compile
++      - "false"
++      - --dit-cpu-offload
++      - "false"
++    env:
++      VIDEO_RUNTIME_REVISION: 7ea45bc4fe807276b7729af2cd73d3f72151521f
++      SGLANG_USE_AITER: "1"
++      ROCM_QUICK_REDUCE_QUANTIZATION: NONE
++    readiness:
++      timeout_seconds: 3600

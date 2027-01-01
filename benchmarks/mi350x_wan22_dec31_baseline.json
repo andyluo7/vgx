@@ -1,0 +1,49 @@
+{
+  "hardware": "MI350X (gfx950, 256 CUs, 288 GB HBM3e)",
+  "host": "mi350x-8gpu-node",
+  "image": "rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231",
+  "sglang_commit": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+  "workload": "Wan2.2-T2V-A14B 720p (1280x720, 81 frames, 16 fps, 40 steps, flow_shift=12.0)",
+  "spec": "wan22-v2.yaml",
+  "set": "release-v1",
+  "max_cases": 3,
+  "mode": "stock_dec31_bf16_baseline",
+  "results": {
+    "bf16_g8_cfg2_ulysses4": {
+      "hardware_label": "dec31_wan22_bf16_g8",
+      "gpus": 8,
+      "parallelism": "--ulysses-degree 4 --enable-cfg-parallel",
+      "ready_s": 106.79,
+      "warmup_s": [77.65],
+      "measured_s": [78.148, 77.934, 77.757],
+      "p50_s": 77.934,
+      "min_s": 77.757,
+      "max_s": 78.148,
+      "mean_psnr_db": 11.099,
+      "min_psnr_db": 9.915,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 11.218868616505436, "video_mae": 0.20609597149866749},
+        "night-market-wok": {"video_psnr_db": 9.914879821176214, "video_mae": 0.253261224659474},
+        "surfer-aerial": {"video_psnr_db": 12.162856462666333, "video_mae": 0.1892649221257576}
+      }
+    },
+    "bf16_g4_cfg2_ulysses2": {
+      "hardware_label": "dec31_wan22_bf16_g4",
+      "gpus": 4,
+      "parallelism": "--ulysses-degree 2 --enable-cfg-parallel",
+      "ready_s": 70.73,
+      "warmup_s": [170.141],
+      "measured_s": [171.052, 171.306, 170.988],
+      "p50_s": 171.052,
+      "min_s": 170.988,
+      "max_s": 171.306,
+      "mean_psnr_db": 11.087,
+      "min_psnr_db": 9.924,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 11.18647073925439, "video_mae": 0.20640108292259518},
+        "night-market-wok": {"video_psnr_db": 9.924243748040526, "video_mae": 0.2529832440517216},
+        "surfer-aerial": {"video_psnr_db": 12.149501144378823, "video_mae": 0.18961686937756642}
+      }
+    }
+  }
+}

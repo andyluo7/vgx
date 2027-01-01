@@ -1,0 +1,56 @@
+{
+  "hardware": "MI350X (gfx950, 256 CUs, 288 GB HBM3e)",
+  "host": "mi350x-8gpu-node",
+  "image": "rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231",
+  "sglang_base_commit": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+  "sglang_dev_commit": "81c7f9a5",
+  "max_cases": 3,
+  "mode": "v4c_default_on_zero_extra_env",
+  "mi355x_calibration_ratio_g1": 0.8508,
+  "results": {
+    "h3_bf16_g1_ulysses1": {
+      "hardware_label": "v4c_h3_bf16_g1",
+      "spec": "h3-v2.yaml",
+      "set": "release-v2",
+      "gpus": 1,
+      "parallelism": "--ulysses-degree 1",
+      "ready_s": 111.06,
+      "warmup_s": [164.034],
+      "measured_s": [160.11, 177.294, 161.579],
+      "p50_s": 161.579,
+      "min_s": 160.11,
+      "max_s": 177.294,
+      "proj_mi355x_p50_s": 137.471,
+      "proj_mi355x_min_s": 136.222,
+      "note": "Clip 2 had host jitter while sibling container on GPUs 2-7 launched; clip 1/3 steady-state 160.11-161.58s",
+      "mean_psnr_db": 19.33,
+      "min_psnr_db": 11.54,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 25.880248149784208, "video_mae": 0.021250018314080597, "audio_spectral_cosine": 0.9019172193872996},
+        "night-market-wok": {"video_psnr_db": 11.539677130204044, "video_mae": 0.1822397029549597, "audio_spectral_cosine": 0.6825853880658397},
+        "surfer-aerial": {"video_psnr_db": 20.570043481456217, "video_mae": 0.05159574645988128, "audio_spectral_cosine": 0.7229094796311676}
+      }
+    },
+    "h3_fp8_g1_ulysses1": {
+      "hardware_label": "v4c_h3_fp8_g1",
+      "spec": "h3-v2.yaml",
+      "set": "release-v2",
+      "gpus": 1,
+      "parallelism": "--ulysses-degree 1 --quantization fp8",
+      "ready_s": 119.25,
+      "warmup_s": [135.718],
+      "measured_s": [135.729, 135.733, 134.719],
+      "p50_s": 135.729,
+      "min_s": 134.719,
+      "max_s": 135.733,
+      "proj_mi355x_p50_s": 115.478,
+      "mean_psnr_db": 15.881,
+      "min_psnr_db": 10.034,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 18.709576477768394, "video_mae": 0.07089473345370902, "audio_spectral_cosine": 0.898057129212888},
+        "night-market-wok": {"video_psnr_db": 10.033861804196915, "video_mae": 0.22955538880795562, "audio_spectral_cosine": 0.681877040910163},
+        "surfer-aerial": {"video_psnr_db": 18.899003057608024, "video_mae": 0.07096166645474133, "audio_spectral_cosine": 0.7088693753983809}
+      }
+    }
+  }
+}

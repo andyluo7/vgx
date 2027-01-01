@@ -1,0 +1,54 @@
+{
+  "hardware": "MI350X (gfx950, 256 CUs, 288 GB HBM3e)",
+  "host": "mi350x-8gpu-node",
+  "image": "rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231",
+  "sglang_base_commit": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+  "sglang_dev_commit": "d857e596",
+  "max_cases": 3,
+  "mode": "v4d_default_on_zero_extra_env",
+  "mi355x_calibration_ratio_g2": 0.8324,
+  "results": {
+    "h3_bf16_g2_ulysses2": {
+      "hardware_label": "v4d_h3_bf16_g2",
+      "spec": "h3-v2.yaml",
+      "set": "release-v2",
+      "gpus": 2,
+      "parallelism": "--ulysses-degree 2",
+      "ready_s": 84.05,
+      "warmup_s": [91.341],
+      "measured_s": [89.929, 89.829, 90.178],
+      "p50_s": 89.929,
+      "min_s": 89.829,
+      "max_s": 90.178,
+      "proj_mi355x_p50_s": 74.857,
+      "mean_psnr_db": 19.563,
+      "min_psnr_db": 10.176,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 28.42202254797801, "video_mae": 0.019160422641640567, "audio_spectral_cosine": 0.8962848192819075},
+        "night-market-wok": {"video_psnr_db": 10.176209900443773, "video_mae": 0.2249700771596931, "audio_spectral_cosine": 0.6707569604438214},
+        "surfer-aerial": {"video_psnr_db": 20.090909473659693, "video_mae": 0.05572224053916248, "audio_spectral_cosine": 0.7132258110857187}
+      }
+    },
+    "h3_fp8_g2_ulysses2": {
+      "hardware_label": "v4d_h3_fp8_g2",
+      "spec": "h3-v2.yaml",
+      "set": "release-v2",
+      "gpus": 2,
+      "parallelism": "--ulysses-degree 2 --quantization fp8",
+      "ready_s": 90.49,
+      "warmup_s": [73.932],
+      "measured_s": [74.017, 73.783, 74.334],
+      "p50_s": 74.017,
+      "min_s": 73.783,
+      "max_s": 74.334,
+      "proj_mi355x_p50_s": 61.612,
+      "mean_psnr_db": 16.182,
+      "min_psnr_db": 10.085,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 18.301974134019048, "video_mae": 0.07439815915375447, "audio_spectral_cosine": 0.8834370218149113},
+        "night-market-wok": {"video_psnr_db": 10.084591099197247, "video_mae": 0.22823142601061108, "audio_spectral_cosine": 0.6688156982010443},
+        "surfer-aerial": {"video_psnr_db": 20.160912074590136, "video_mae": 0.06085637691596576, "audio_spectral_cosine": 0.7334674456388429}
+      }
+    }
+  }
+}

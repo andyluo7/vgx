@@ -1,0 +1,54 @@
+{
+  "hardware": "MI350X (gfx950, 256 CUs, 288 GB HBM3e)",
+  "host": "mi350x-8gpu-node",
+  "image": "rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231",
+  "sglang_base_commit": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+  "sglang_dev_commit": "d857e596",
+  "max_cases": 3,
+  "mode": "v4d_default_on_zero_extra_env",
+  "mi355x_calibration_ratio_g1": 0.8508,
+  "results": {
+    "wan22_bf16_g1_tp1": {
+      "hardware_label": "v4d_wan22_bf16_g1",
+      "spec": "wan22-v2.yaml",
+      "set": "release-v1",
+      "gpus": 1,
+      "parallelism": "--ulysses-degree 1",
+      "ready_s": 81.05,
+      "warmup_s": [482.555],
+      "measured_s": [484.602, 480.915, 480.175],
+      "p50_s": 480.915,
+      "min_s": 480.175,
+      "max_s": 484.602,
+      "proj_mi355x_p50_s": 409.162,
+      "mean_psnr_db": 11.117,
+      "min_psnr_db": 9.952,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 11.200619361646858, "video_mae": 0.20630651598166416},
+        "night-market-wok": {"video_psnr_db": 9.952123245392134, "video_mae": 0.25264251962073125},
+        "surfer-aerial": {"video_psnr_db": 12.198182161846553, "video_mae": 0.1889399590354546}
+      }
+    },
+    "wan22_fp8_g1_tp1": {
+      "hardware_label": "v4d_wan22_fp8_g1",
+      "spec": "wan22-v2.yaml",
+      "set": "release-v1",
+      "gpus": 1,
+      "parallelism": "--ulysses-degree 1 --quantization fp8",
+      "ready_s": 71.05,
+      "warmup_s": [434.136],
+      "measured_s": [426.847, 427.741, 431.996],
+      "p50_s": 427.741,
+      "min_s": 426.847,
+      "max_s": 431.996,
+      "proj_mi355x_p50_s": 363.922,
+      "mean_psnr_db": 11.103,
+      "min_psnr_db": 9.922,
+      "cases": {
+        "pottery-wheel": {"video_psnr_db": 11.185080892196943, "video_mae": 0.20485183308005414},
+        "night-market-wok": {"video_psnr_db": 9.921797872541486, "video_mae": 0.2526503880158602},
+        "surfer-aerial": {"video_psnr_db": 12.201553530029223, "video_mae": 0.1887329011161935}
+      }
+    }
+  }
+}

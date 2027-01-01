@@ -1,0 +1,110 @@
+# Ready-to-merge entries for InferenceX/inferencex-e2e/configs/amd-master.yaml
+# (Replace image digest with the published ROCm SGLang release containing sglang-rocm-vgx-optimizations.patch)
+
+h3-bf16-mi355x-sglang-video:
+  image: rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231
+  model: MiniMaxAI/MiniMax-H3
+  model-prefix: h3
+  runner: cluster:mi355x-amds
+  precision: bf16
+  framework: sglang
+  multinode: false
+  srt-recipe-dir: h3/sglang/mi355x-bf16
+  scenarios:
+    video-generation:
+      - spec: h3-v2.yaml
+        set: release-v2
+        search-space:
+          - gpus: 1
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 2
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 4
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 8
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+
+h3-fp8-mi355x-sglang-video:
+  image: rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231
+  model: MiniMaxAI/MiniMax-H3
+  model-prefix: h3
+  runner: cluster:mi355x-amds
+  precision: fp8
+  framework: sglang
+  multinode: false
+  srt-recipe-dir: h3/sglang/mi355x-fp8
+  scenarios:
+    video-generation:
+      - spec: h3-v2.yaml
+        set: release-v2
+        search-space:
+          - gpus: 1
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 2
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 4
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+          - gpus: 8
+            srt-recipe: video/agg-ulysses.yaml
+            conc-list: [1]
+
+wan22-bf16-mi355x-sglang-video:
+  image: rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231
+  model: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+  model-prefix: wan22
+  runner: cluster:mi355x-amds
+  precision: bf16
+  framework: sglang
+  multinode: false
+  srt-recipe-dir: wan22/sglang/mi355x-bf16
+  scenarios:
+    video-generation:
+      - spec: wan22-v2.yaml
+        set: release-v1
+        search-space:
+          - gpus: 1
+            srt-recipe: video/agg-tp1.yaml
+            conc-list: [1]
+          - gpus: 2
+            srt-recipe: video/agg-cfg2.yaml
+            conc-list: [1]
+          - gpus: 4
+            srt-recipe: video/agg-cfg2-ulysses2.yaml
+            conc-list: [1]
+          - gpus: 8
+            srt-recipe: video/agg-cfg2-ulysses4.yaml
+            conc-list: [1]
+
+wan22-fp8-mi355x-sglang-video:
+  image: rocm/sgl-dev:v1.0.1-rocm10-mi35x-20261231
+  model: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+  model-prefix: wan22
+  runner: cluster:mi355x-amds
+  precision: fp8
+  framework: sglang
+  multinode: false
+  srt-recipe-dir: wan22/sglang/mi355x-fp8
+  scenarios:
+    video-generation:
+      - spec: wan22-v2.yaml
+        set: release-v1
+        search-space:
+          - gpus: 1
+            srt-recipe: video/agg-tp1.yaml
+            conc-list: [1]
+          - gpus: 2
+            srt-recipe: video/agg-cfg2.yaml
+            conc-list: [1]
+          - gpus: 4
+            srt-recipe: video/agg-cfg2-ulysses2.yaml
+            conc-list: [1]
+          - gpus: 8
+            srt-recipe: video/agg-cfg2-ulysses4.yaml
+            conc-list: [1]

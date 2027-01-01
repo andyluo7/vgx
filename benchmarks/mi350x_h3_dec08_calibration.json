@@ -1,0 +1,15 @@
+{
+  "host": "mi350x-8gpu-node",
+  "hardware": "AMD Instinct MI350X VF (gfx950)",
+  "image": "lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261208",
+  "runtime_revision": "994642fbc8dbae7c9e8ebdb1dbcc9d258f4a0b34",
+  "spec": "h3-v2.yaml",
+  "set": "release-v2",
+  "max_cases": 3,
+  "calibration_vs_published_mi355x": {
+    "1": {"mi350x_p50_s": 163.653, "mi355x_pub_p50_s": 139.24, "ratio_mi355x_over_mi350x": 0.8508, "mean_psnr_db": 19.058},
+    "2": {"mi350x_p50_s": 104.743, "mi355x_pub_p50_s": 87.19, "ratio_mi355x_over_mi350x": 0.8324, "mean_psnr_db": 19.015},
+    "4": {"mi350x_p50_s": 50.140, "mi355x_pub_p50_s": 41.49, "ratio_mi355x_over_mi350x": 0.8275, "pottery_wheel_psnr_db": 27.392},
+    "8": {"mi350x_p50_s": 25.729, "mi355x_pub_p50_s": 20.58, "ratio_mi355x_over_mi350x": 0.7999, "mean_psnr_db": 18.555}
+  }
+}

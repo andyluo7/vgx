@@ -1,0 +1,482 @@
+{
+  "mi355x_dec31_h3_bf16_g8": {
+    "hardware_label": "mi355x_dec31_h3_bf16_g8",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 91.06,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      27.583
+    ],
+    "measured_s": [
+      24.725,
+      21.374,
+      23.212
+    ],
+    "p50_s": 23.212,
+    "min_s": 21.374,
+    "max_s": 24.725,
+    "psnr": {
+      "mean_psnr_db": 18.758,
+      "min_psnr_db": 10.688,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 25.768607493417797,
+          "video_mae": 0.021507408101978005,
+          "audio_spectral_cosine": 0.8938448068350806
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 10.68788350412615,
+          "video_mae": 0.20983014843097017,
+          "audio_spectral_cosine": 0.660461694934148
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 19.818998010632477,
+          "video_mae": 0.058120519835818514,
+          "audio_spectral_cosine": 0.707483362425986
+        }
+      }
+    }
+  },
+  "mi355x_dec31_wan22_bf16_g8": {
+    "hardware_label": "mi355x_dec31_wan22_bf16_g8",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 133.12,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      76.224
+    ],
+    "measured_s": [
+      66.743,
+      66.238,
+      66.088
+    ],
+    "p50_s": 66.238,
+    "min_s": 66.088,
+    "max_s": 66.743,
+    "psnr": {
+      "mean_psnr_db": 11.164,
+      "min_psnr_db": 9.941,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.194536009807424,
+          "video_mae": 0.20650185255929646,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.941451709834222,
+          "video_mae": 0.2525114315870238,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.355289801472388,
+          "video_mae": 0.18393732033708546,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_bf16_g8": {
+    "hardware_label": "mi355x_v4d_h3_bf16_g8",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 174.5,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      32.556
+    ],
+    "measured_s": [
+      38.93,
+      19.626,
+      21.041
+    ],
+    "p50_s": 21.041,
+    "min_s": 19.626,
+    "max_s": 38.93,
+    "psnr": {
+      "mean_psnr_db": 18.963,
+      "min_psnr_db": 10.145,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 25.659870764307424,
+          "video_mae": 0.02124435416481034,
+          "audio_spectral_cosine": 0.8953039465213375
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 10.144795550575099,
+          "video_mae": 0.22621327267600355,
+          "audio_spectral_cosine": 0.6659251817002362
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 21.085611691269442,
+          "video_mae": 0.04798653833616593,
+          "audio_spectral_cosine": 0.7233197436534441
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_bf16_g8_1eng": {
+    "hardware_label": "mi355x_v4d_h3_bf16_g8_1eng",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 85.06,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      24.253
+    ],
+    "measured_s": [
+      19.783,
+      29.741,
+      20.613
+    ],
+    "p50_s": 20.613,
+    "min_s": 19.783,
+    "max_s": 29.741,
+    "psnr": {
+      "mean_psnr_db": 18.963,
+      "min_psnr_db": 10.145,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 25.659870764307424,
+          "video_mae": 0.02124435416481034,
+          "audio_spectral_cosine": 0.8953039465213375
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 10.144795550575099,
+          "video_mae": 0.22621327267600355,
+          "audio_spectral_cosine": 0.6659251817002362
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 21.085611691269442,
+          "video_mae": 0.04798653833616593,
+          "audio_spectral_cosine": 0.7233197436534441
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_bf16_g8_2eng": {
+    "hardware_label": "mi355x_v4d_h3_bf16_g8_2eng",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 87.07,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      26.17
+    ],
+    "measured_s": [
+      24.12,
+      19.671,
+      22.315
+    ],
+    "p50_s": 22.315,
+    "min_s": 19.671,
+    "max_s": 24.12,
+    "psnr": {
+      "mean_psnr_db": 18.963,
+      "min_psnr_db": 10.145,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 25.659870764307424,
+          "video_mae": 0.02124435416481034,
+          "audio_spectral_cosine": 0.8953039465213375
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 10.144795550575099,
+          "video_mae": 0.22621327267600355,
+          "audio_spectral_cosine": 0.6659251817002362
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 21.085611691269442,
+          "video_mae": 0.04798653833616593,
+          "audio_spectral_cosine": 0.7233197436534441
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_fp8_g8": {
+    "hardware_label": "mi355x_v4d_h3_fp8_g8",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 73.05,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      72.122
+    ],
+    "measured_s": [
+      17.804,
+      25.856,
+      17.678
+    ],
+    "p50_s": 17.804,
+    "min_s": 17.678,
+    "max_s": 25.856,
+    "psnr": {
+      "mean_psnr_db": 15.966,
+      "min_psnr_db": 9.969,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 18.45185493450074,
+          "video_mae": 0.0745918210783464,
+          "audio_spectral_cosine": 0.876860818170257
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.968751953158563,
+          "video_mae": 0.2314208260166069,
+          "audio_spectral_cosine": 0.6622685241621166
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 19.47760825136261,
+          "video_mae": 0.06501054677589235,
+          "audio_spectral_cosine": 0.7140151579192772
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_fp8_g8_1eng": {
+    "hardware_label": "mi355x_v4d_h3_fp8_g8_1eng",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 76.93,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      24.457
+    ],
+    "measured_s": [
+      18.197,
+      27.525,
+      20.58
+    ],
+    "p50_s": 20.58,
+    "min_s": 18.197,
+    "max_s": 27.525,
+    "psnr": {
+      "mean_psnr_db": 15.966,
+      "min_psnr_db": 9.969,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 18.45185493450074,
+          "video_mae": 0.0745918210783464,
+          "audio_spectral_cosine": 0.876860818170257
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.968751953158563,
+          "video_mae": 0.2314208260166069,
+          "audio_spectral_cosine": 0.6622685241621166
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 19.47760825136261,
+          "video_mae": 0.06501054677589235,
+          "audio_spectral_cosine": 0.7140151579192772
+        }
+      }
+    }
+  },
+  "mi355x_v4d_h3_fp8_g8_2eng": {
+    "hardware_label": "mi355x_v4d_h3_fp8_g8_2eng",
+    "spec": "h3-v2.yaml",
+    "set": "release-v2",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 81.06,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      19.153
+    ],
+    "measured_s": [
+      34.473,
+      21.781,
+      17.654
+    ],
+    "p50_s": 21.781,
+    "min_s": 17.654,
+    "max_s": 34.473,
+    "psnr": {
+      "mean_psnr_db": 15.966,
+      "min_psnr_db": 9.969,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 18.45185493450074,
+          "video_mae": 0.0745918210783464,
+          "audio_spectral_cosine": 0.876860818170257
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.968751953158563,
+          "video_mae": 0.2314208260166069,
+          "audio_spectral_cosine": 0.6622685241621166
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 19.47760825136261,
+          "video_mae": 0.06501054677589235,
+          "audio_spectral_cosine": 0.7140151579192772
+        }
+      }
+    }
+  },
+  "mi355x_v4d_wan22_bf16_g8": {
+    "hardware_label": "mi355x_v4d_wan22_bf16_g8",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 91.25,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      66.964
+    ],
+    "measured_s": [
+      61.466,
+      59.327,
+      59.531
+    ],
+    "p50_s": 59.531,
+    "min_s": 59.327,
+    "max_s": 61.466,
+    "psnr": {
+      "mean_psnr_db": 11.157,
+      "min_psnr_db": 9.911,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.197879445826356,
+          "video_mae": 0.20632846275227054,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.91140949257191,
+          "video_mae": 0.25368820907313827,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.360988688881399,
+          "video_mae": 0.18373005254842564,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  },
+  "mi355x_v4d_wan22_fp8_g8": {
+    "hardware_label": "mi355x_v4d_wan22_fp8_g8",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 3,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 71.3,
+    "status": "complete",
+    "scheduled": 3,
+    "completed": 3,
+    "valid": 3,
+    "failed": 0,
+    "warmup_s": [
+      64.658
+    ],
+    "measured_s": [
+      57.005,
+      55.798,
+      55.991
+    ],
+    "p50_s": 55.991,
+    "min_s": 55.798,
+    "max_s": 57.005,
+    "psnr": {
+      "mean_psnr_db": 11.102,
+      "min_psnr_db": 9.927,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.185057098948757,
+          "video_mae": 0.20451579673042913,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.926772830428298,
+          "video_mae": 0.252795323647506,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.194071124012002,
+          "video_mae": 0.18924896201764885,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  }
+}
