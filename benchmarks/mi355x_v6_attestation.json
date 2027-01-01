@@ -1,0 +1,1498 @@
+{
+  "mi355x_v6_h3_bf16_g8_full20": {
+    "valid": true,
+    "precision": "bf16",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "passed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "passed",
+        "observed": [
+          "torch.bfloat16"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": []
+  },
+  "mi355x_v6_h3_fp8_g8_full20": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_h3_fullfp8_mxfp8_g8_full20": {
+    "valid": false,
+    "precision": "fullfp8_mxfp8",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_wan22_bf16_g8_full20": {
+    "valid": true,
+    "precision": "bf16",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "passed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "passed",
+        "observed": [
+          "torch.bfloat16"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": []
+  },
+  "mi355x_v6_wan22_fp8_g8_full20": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_wan22_fullfp8_mxfp8_g8_full20": {
+    "valid": false,
+    "precision": "fullfp8_mxfp8",
+    "num_server_checks": 6,
+    "num_requests": 21,
+    "num_request_checks": 63,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_h3_bf16_g4": {
+    "valid": true,
+    "precision": "bf16",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "passed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "passed",
+        "observed": [
+          "torch.bfloat16"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": []
+  },
+  "mi355x_v6_h3_fp8_g4": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_h3_fullfp8_mxfp8_g4": {
+    "valid": false,
+    "precision": "fullfp8_mxfp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_h3_fp8_g2": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_h3_fp8_g1": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_wan22_bf16_g4": {
+    "valid": true,
+    "precision": "bf16",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "passed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "passed",
+        "observed": [
+          "torch.bfloat16"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": []
+  },
+  "mi355x_v6_wan22_fp8_g4": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_wan22_fullfp8_mxfp8_g4": {
+    "valid": false,
+    "precision": "fullfp8_mxfp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  },
+  "mi355x_v6_wan22_fp8_g2": {
+    "valid": false,
+    "precision": "fp8",
+    "num_server_checks": 6,
+    "num_requests": 4,
+    "num_request_checks": 12,
+    "server_checks": [
+      {
+        "name": "server.args",
+        "status": "passed",
+        "observed": 1,
+        "expected": 1,
+        "detail": "exactly one server_args line that parses as a JSON object"
+      },
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.optimizations",
+        "status": "passed",
+        "observed": [],
+        "expected": [],
+        "detail": "the log shows no lossy optimization running"
+      },
+      {
+        "name": "server.attention_backends",
+        "status": "passed",
+        "observed": [
+          "aiter"
+        ],
+        "expected": [
+          "aiter",
+          "dynamic_cudnn_sdpa",
+          "fa",
+          "fa2",
+          "torch_cudnn_sdpa",
+          "torch_sdpa"
+        ],
+        "detail": "every reported attention backend is dense and full precision"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      },
+      {
+        "name": "server.no_ipc_fallback",
+        "status": "passed",
+        "observed": 0,
+        "expected": 0,
+        "detail": "multi-rank IPC all-to-all did not fall back to NCCL"
+      }
+    ],
+    "failed_checks": [
+      {
+        "name": "server.quality_features_off",
+        "status": "failed",
+        "observed": {
+          "cache_dit_config": null,
+          "quantization": "fp8",
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "expected": {
+          "cache_dit_config": null,
+          "quantization": null,
+          "component_quantizations": {},
+          "component_precisions": {},
+          "lora_path": null,
+          "disable_conditioning_cache": true
+        },
+        "detail": "no step cache, quantization, precision override or LoRA; conditioning cache disabled"
+      },
+      {
+        "name": "server.dit_dtype",
+        "status": "failed",
+        "observed": [
+          "None"
+        ],
+        "expected": "torch.bfloat16",
+        "detail": "DiT weights load in the declared bf16 precision"
+      }
+    ]
+  }
+}

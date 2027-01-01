@@ -1,0 +1,503 @@
+{
+  "mi355x_v6_wan22_bf16_g8_full20": {
+    "hardware_label": "mi355x_v6_wan22_bf16_g8_full20",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 0,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 70.63,
+    "status": "complete",
+    "scheduled": 20,
+    "completed": 20,
+    "valid": 20,
+    "failed": 0,
+    "warmup_s": [
+      79.701
+    ],
+    "measured_s": [
+      56.835,
+      55.197,
+      55.223,
+      55.632,
+      54.972,
+      55.297,
+      54.971,
+      54.78,
+      54.857,
+      54.72,
+      54.682,
+      54.638,
+      54.866,
+      54.889,
+      54.802,
+      54.795,
+      54.722,
+      54.82,
+      54.862,
+      54.75
+    ],
+    "p50_s": 54.859,
+    "min_s": 54.638,
+    "max_s": 56.835,
+    "psnr": {
+      "mean_psnr_db": 11.627,
+      "min_psnr_db": 8.697,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.199210786896703,
+          "video_mae": 0.206348140394275,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.94049475963541,
+          "video_mae": 0.25303944669145667,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.30819275284083,
+          "video_mae": 0.18565262849645744,
+          "audio_spectral_cosine": null
+        },
+        "rainy-crosswalk": {
+          "compatible": true,
+          "video_psnr_db": 11.20910854308099,
+          "video_mae": 0.21300371249072617,
+          "audio_spectral_cosine": null
+        },
+        "forest-deer": {
+          "compatible": true,
+          "video_psnr_db": 14.149374641780337,
+          "video_mae": 0.15717784623530195,
+          "audio_spectral_cosine": null
+        },
+        "latte-art": {
+          "compatible": true,
+          "video_psnr_db": 9.581384177926767,
+          "video_mae": 0.26729926768625545,
+          "audio_spectral_cosine": null
+        },
+        "glass-blowing": {
+          "compatible": true,
+          "video_psnr_db": 11.530399173573624,
+          "video_mae": 0.20926057263719103,
+          "audio_spectral_cosine": null
+        },
+        "lake-kayak": {
+          "compatible": true,
+          "video_psnr_db": 13.909363017039995,
+          "video_mae": 0.14893238874768014,
+          "audio_spectral_cosine": null
+        },
+        "watch-turntable": {
+          "compatible": true,
+          "video_psnr_db": 11.76595027706021,
+          "video_mae": 0.19018028998364891,
+          "audio_spectral_cosine": null
+        },
+        "chopping-carrots": {
+          "compatible": true,
+          "video_psnr_db": 11.399712217682795,
+          "video_mae": 0.19727232640920164,
+          "audio_spectral_cosine": null
+        },
+        "dog-frisbee": {
+          "compatible": true,
+          "video_psnr_db": 13.708304967809543,
+          "video_mae": 0.1625693197660866,
+          "audio_spectral_cosine": null
+        },
+        "skate-bowl": {
+          "compatible": true,
+          "video_psnr_db": 12.501973917753489,
+          "video_mae": 0.2031904240752228,
+          "audio_spectral_cosine": null
+        },
+        "window-portrait": {
+          "compatible": true,
+          "video_psnr_db": 12.937236381963954,
+          "video_mae": 0.17857570140682016,
+          "audio_spectral_cosine": null
+        },
+        "train-arrival": {
+          "compatible": true,
+          "video_psnr_db": 9.919920013398967,
+          "video_mae": 0.2624506716030891,
+          "audio_spectral_cosine": null
+        },
+        "harbor-fireworks": {
+          "compatible": true,
+          "video_psnr_db": 11.69155720809009,
+          "video_mae": 0.1854712538110952,
+          "audio_spectral_cosine": null
+        },
+        "chef-plating": {
+          "compatible": true,
+          "video_psnr_db": 10.19696406632842,
+          "video_mae": 0.2443745168538523,
+          "audio_spectral_cosine": null
+        },
+        "horse-meadow": {
+          "compatible": true,
+          "video_psnr_db": 12.838977156287656,
+          "video_mae": 0.18015693811246491,
+          "audio_spectral_cosine": null
+        },
+        "kitchen-dialogue": {
+          "compatible": true,
+          "video_psnr_db": 12.74877323016334,
+          "video_mae": 0.1737047557473921,
+          "audio_spectral_cosine": null
+        },
+        "robot-plant": {
+          "compatible": true,
+          "video_psnr_db": 10.315727470808271,
+          "video_mae": 0.23235087897541848,
+          "audio_spectral_cosine": null
+        },
+        "ink-water": {
+          "compatible": true,
+          "video_psnr_db": 8.696823721097504,
+          "video_mae": 0.2894996192231894,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  },
+  "mi355x_v6_wan22_fp8_g8_full20": {
+    "hardware_label": "mi355x_v6_wan22_fp8_g8_full20",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 0,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 73.69,
+    "status": "complete",
+    "scheduled": 20,
+    "completed": 20,
+    "valid": 20,
+    "failed": 0,
+    "warmup_s": [
+      120.562
+    ],
+    "measured_s": [
+      57.064,
+      50.366,
+      50.576,
+      49.947,
+      49.625,
+      49.776,
+      49.738,
+      49.565,
+      49.674,
+      49.582,
+      49.568,
+      49.461,
+      49.607,
+      49.622,
+      49.59,
+      49.541,
+      49.458,
+      49.663,
+      49.663,
+      49.587
+    ],
+    "p50_s": 49.624,
+    "min_s": 49.458,
+    "max_s": 57.064,
+    "psnr": {
+      "mean_psnr_db": 11.645,
+      "min_psnr_db": 8.671,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.198105550653265,
+          "video_mae": 0.20533950324850161,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.957411408121068,
+          "video_mae": 0.25254644494722045,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.171634989478338,
+          "video_mae": 0.18925738176429122,
+          "audio_spectral_cosine": null
+        },
+        "rainy-crosswalk": {
+          "compatible": true,
+          "video_psnr_db": 11.179955612153245,
+          "video_mae": 0.2142775519208312,
+          "audio_spectral_cosine": null
+        },
+        "forest-deer": {
+          "compatible": true,
+          "video_psnr_db": 14.171507190009384,
+          "video_mae": 0.15643263518005796,
+          "audio_spectral_cosine": null
+        },
+        "latte-art": {
+          "compatible": true,
+          "video_psnr_db": 9.599885380245059,
+          "video_mae": 0.2669388019082233,
+          "audio_spectral_cosine": null
+        },
+        "glass-blowing": {
+          "compatible": true,
+          "video_psnr_db": 11.558439717622722,
+          "video_mae": 0.20709599077828433,
+          "audio_spectral_cosine": null
+        },
+        "lake-kayak": {
+          "compatible": true,
+          "video_psnr_db": 13.908345234485582,
+          "video_mae": 0.14941582781946797,
+          "audio_spectral_cosine": null
+        },
+        "watch-turntable": {
+          "compatible": true,
+          "video_psnr_db": 11.848575209828695,
+          "video_mae": 0.18410697772586115,
+          "audio_spectral_cosine": null
+        },
+        "chopping-carrots": {
+          "compatible": true,
+          "video_psnr_db": 11.554002689101493,
+          "video_mae": 0.193640473547315,
+          "audio_spectral_cosine": null
+        },
+        "dog-frisbee": {
+          "compatible": true,
+          "video_psnr_db": 13.713111451499408,
+          "video_mae": 0.16179064288574083,
+          "audio_spectral_cosine": null
+        },
+        "skate-bowl": {
+          "compatible": true,
+          "video_psnr_db": 12.598945282482125,
+          "video_mae": 0.20141231346576696,
+          "audio_spectral_cosine": null
+        },
+        "window-portrait": {
+          "compatible": true,
+          "video_psnr_db": 12.894770110351388,
+          "video_mae": 0.17840396672250575,
+          "audio_spectral_cosine": null
+        },
+        "train-arrival": {
+          "compatible": true,
+          "video_psnr_db": 10.047391271365411,
+          "video_mae": 0.2599896413297829,
+          "audio_spectral_cosine": null
+        },
+        "harbor-fireworks": {
+          "compatible": true,
+          "video_psnr_db": 11.765538872509335,
+          "video_mae": 0.18371723852006508,
+          "audio_spectral_cosine": null
+        },
+        "chef-plating": {
+          "compatible": true,
+          "video_psnr_db": 10.126032701889756,
+          "video_mae": 0.24458731545851936,
+          "audio_spectral_cosine": null
+        },
+        "horse-meadow": {
+          "compatible": true,
+          "video_psnr_db": 12.904683421893882,
+          "video_mae": 0.17927082625888718,
+          "audio_spectral_cosine": null
+        },
+        "kitchen-dialogue": {
+          "compatible": true,
+          "video_psnr_db": 12.797118628180321,
+          "video_mae": 0.17303573703751335,
+          "audio_spectral_cosine": null
+        },
+        "robot-plant": {
+          "compatible": true,
+          "video_psnr_db": 10.223628021739907,
+          "video_mae": 0.23644905017155182,
+          "audio_spectral_cosine": null
+        },
+        "ink-water": {
+          "compatible": true,
+          "video_psnr_db": 8.671048768323443,
+          "video_mae": 0.2899530511911126,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  },
+  "mi355x_v6_wan22_fullfp8_mxfp8_g8_full20": {
+    "hardware_label": "mi355x_v6_wan22_fullfp8_mxfp8_g8_full20",
+    "spec": "wan22-v2.yaml",
+    "set": "release-v1",
+    "max_cases": 0,
+    "runtime_revision": "7ea45bc4fe807276b7729af2cd73d3f72151521f",
+    "ready_s": 70.98,
+    "status": "complete",
+    "scheduled": 20,
+    "completed": 20,
+    "valid": 20,
+    "failed": 0,
+    "warmup_s": [
+      85.261
+    ],
+    "measured_s": [
+      38.9,
+      32.038,
+      31.547,
+      31.633,
+      31.442,
+      31.353,
+      31.438,
+      31.33,
+      31.306,
+      31.297,
+      31.222,
+      31.202,
+      31.344,
+      31.325,
+      31.334,
+      31.338,
+      31.221,
+      31.314,
+      31.331,
+      31.329
+    ],
+    "p50_s": 31.332,
+    "min_s": 31.202,
+    "max_s": 38.9,
+    "psnr": {
+      "mean_psnr_db": 11.665,
+      "min_psnr_db": 8.684,
+      "cases": {
+        "pottery-wheel": {
+          "compatible": true,
+          "video_psnr_db": 11.17363859980603,
+          "video_mae": 0.20535730183705855,
+          "audio_spectral_cosine": null
+        },
+        "night-market-wok": {
+          "compatible": true,
+          "video_psnr_db": 9.991095966259518,
+          "video_mae": 0.2518597233814508,
+          "audio_spectral_cosine": null
+        },
+        "surfer-aerial": {
+          "compatible": true,
+          "video_psnr_db": 12.186532650042833,
+          "video_mae": 0.18955379857132612,
+          "audio_spectral_cosine": null
+        },
+        "rainy-crosswalk": {
+          "compatible": true,
+          "video_psnr_db": 11.191078578052041,
+          "video_mae": 0.21398730583447084,
+          "audio_spectral_cosine": null
+        },
+        "forest-deer": {
+          "compatible": true,
+          "video_psnr_db": 14.193134450255547,
+          "video_mae": 0.15614725895680917,
+          "audio_spectral_cosine": null
+        },
+        "latte-art": {
+          "compatible": true,
+          "video_psnr_db": 9.670820502173274,
+          "video_mae": 0.2652252727969474,
+          "audio_spectral_cosine": null
+        },
+        "glass-blowing": {
+          "compatible": true,
+          "video_psnr_db": 11.531208032908475,
+          "video_mae": 0.2087125895582856,
+          "audio_spectral_cosine": null
+        },
+        "lake-kayak": {
+          "compatible": true,
+          "video_psnr_db": 13.889730115189657,
+          "video_mae": 0.14979112522638227,
+          "audio_spectral_cosine": null
+        },
+        "watch-turntable": {
+          "compatible": true,
+          "video_psnr_db": 11.976484072355616,
+          "video_mae": 0.18192948498522352,
+          "audio_spectral_cosine": null
+        },
+        "chopping-carrots": {
+          "compatible": true,
+          "video_psnr_db": 11.592966313223695,
+          "video_mae": 0.19299490135560396,
+          "audio_spectral_cosine": null
+        },
+        "dog-frisbee": {
+          "compatible": true,
+          "video_psnr_db": 13.737246374197484,
+          "video_mae": 0.16239089790901787,
+          "audio_spectral_cosine": null
+        },
+        "skate-bowl": {
+          "compatible": true,
+          "video_psnr_db": 12.483319209808856,
+          "video_mae": 0.20368483328402234,
+          "audio_spectral_cosine": null
+        },
+        "window-portrait": {
+          "compatible": true,
+          "video_psnr_db": 12.953354293503686,
+          "video_mae": 0.17832728452427782,
+          "audio_spectral_cosine": null
+        },
+        "train-arrival": {
+          "compatible": true,
+          "video_psnr_db": 9.936039518751201,
+          "video_mae": 0.26257160994291695,
+          "audio_spectral_cosine": null
+        },
+        "harbor-fireworks": {
+          "compatible": true,
+          "video_psnr_db": 11.799751352459154,
+          "video_mae": 0.18320957277980066,
+          "audio_spectral_cosine": null
+        },
+        "chef-plating": {
+          "compatible": true,
+          "video_psnr_db": 10.287927150739263,
+          "video_mae": 0.24120102290887777,
+          "audio_spectral_cosine": null
+        },
+        "horse-meadow": {
+          "compatible": true,
+          "video_psnr_db": 12.902720345454144,
+          "video_mae": 0.1792570705061717,
+          "audio_spectral_cosine": null
+        },
+        "kitchen-dialogue": {
+          "compatible": true,
+          "video_psnr_db": 12.859024050049388,
+          "video_mae": 0.17230631274893646,
+          "audio_spectral_cosine": null
+        },
+        "robot-plant": {
+          "compatible": true,
+          "video_psnr_db": 10.25176081767329,
+          "video_mae": 0.23545193328853317,
+          "audio_spectral_cosine": null
+        },
+        "ink-water": {
+          "compatible": true,
+          "video_psnr_db": 8.684126598166607,
+          "video_mae": 0.28956668696892623,
+          "audio_spectral_cosine": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "H3_v6_bf16_vs_v5_bf16": {
+    "n": 20,
+    "mean_psnr_db": 31.026,
+    "min_psnr_db": 16.653,
+    "max_psnr_db": 99.0
+  },
+  "H3_v6_fp8_vs_v6_bf16": {
+    "n": 20,
+    "mean_psnr_db": 18.365,
+    "min_psnr_db": 13.897,
+    "max_psnr_db": 25.952
+  },
+  "H3_v6_mxfp8_vs_v6_bf16": {
+    "n": 20,
+    "mean_psnr_db": 18.017,
+    "min_psnr_db": 13.157,
+    "max_psnr_db": 27.119
+  },
+  "H3_v6_mxfp8_vs_v6_fp8": {
+    "n": 20,
+    "mean_psnr_db": 25.246,
+    "min_psnr_db": 13.534,
+    "max_psnr_db": 99.0
+  },
+  "Wan2.2_v6_bf16_vs_v5_bf16": {
+    "n": 20,
+    "mean_psnr_db": 25.087,
+    "min_psnr_db": 21.016,
+    "max_psnr_db": 32.447
+  },
+  "Wan2.2_v6_fp8_vs_v6_bf16": {
+    "n": 20,
+    "mean_psnr_db": 21.519,
+    "min_psnr_db": 16.115,
+    "max_psnr_db": 29.489
+  },
+  "Wan2.2_v6_mxfp8_vs_v6_bf16": {
+    "n": 20,
+    "mean_psnr_db": 22.315,
+    "min_psnr_db": 16.026,
+    "max_psnr_db": 30.907
+  },
+  "Wan2.2_v6_mxfp8_vs_v6_fp8": {
+    "n": 20,
+    "mean_psnr_db": 23.691,
+    "min_psnr_db": 17.851,
+    "max_psnr_db": 31.546
+  }
+}

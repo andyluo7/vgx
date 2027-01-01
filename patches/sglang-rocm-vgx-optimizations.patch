@@ -1,5 +1,5 @@
 diff --git a/python/sglang/kernels/jit/csrc/diffusion/qknorm_rope.cuh b/python/sglang/kernels/jit/csrc/diffusion/qknorm_rope.cuh
-index a1576176..dfebf794 100644
+index a157617667..dfebf79405 100644
 --- a/python/sglang/kernels/jit/csrc/diffusion/qknorm_rope.cuh
 +++ b/python/sglang/kernels/jit/csrc/diffusion/qknorm_rope.cuh
 @@ -68,14 +68,40 @@ struct QKNormRopeOutOfPlaceQKVParams : QKNormRopeOutOfPlaceParams {
@@ -261,7 +261,7 @@ index a1576176..dfebf794 100644
 +
  }  // namespace sglang
 diff --git a/python/sglang/kernels/ops/diffusion/layout/usp_relayout_jit.py b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_jit.py
-index 6c73d344..7d2156e3 100644
+index 6c73d344c2..7d2156e36b 100644
 --- a/python/sglang/kernels/ops/diffusion/layout/usp_relayout_jit.py
 +++ b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_jit.py
 @@ -5,6 +5,10 @@ from typing import TYPE_CHECKING
@@ -302,94 +302,8 @@ index 6c73d344..7d2156e3 100644
 +        return merged
 +    out.copy_(merged.view(out.shape))
 +    return out.view(merged_shape)
-diff --git a/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py
-new file mode 100644
-index 00000000..25f91f1d
---- /dev/null
-+++ b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py
-@@ -0,0 +1,80 @@
-+# SPDX-License-Identifier: Apache-2.0
-+"""Triton Ulysses output-head merge, ``[W, S, B, H, D] -> [B, S, W, H, D]``."""
-+
-+import torch
-+import triton
-+import triton.language as tl
-+
-+_SUPPORTED_DTYPES = (torch.float16, torch.bfloat16, torch.float32)
-+
-+
-+@triton.jit(do_not_specialize=["seq_len", "batch", "out_row_stride"])
-+def _usp_merge_heads_rows_kernel(
-+    out_ptr,
-+    x_ptr,
-+    seq_len,
-+    batch,
-+    out_row_stride,
-+    CHUNK: tl.constexpr,
-+    WORLD: tl.constexpr,
-+    BLOCK: tl.constexpr,
-+):
-+    row = tl.program_id(0).to(tl.int64)
-+    batch_index = row // seq_len
-+    sequence = row % seq_len
-+    cols = tl.arange(0, BLOCK)
-+    mask = cols < CHUNK
-+    for rank in tl.static_range(WORLD):
-+        source = ((rank * seq_len + sequence) * batch + batch_index) * CHUNK
-+        values = tl.load(x_ptr + source + cols, mask=mask)
-+        tl.store(
-+            out_ptr + row * out_row_stride + rank * CHUNK + cols, values, mask=mask
-+        )
-+
-+
-+def _row_stride(out: torch.Tensor, x: torch.Tensor) -> int | None:
-+    world, seq, batch, heads, head_dim = x.shape
-+    expected = (batch, seq, world * heads, head_dim)
-+    if out.shape != expected or out.dtype != x.dtype or out.device != x.device:
-+        return None
-+    if out.stride(-1) != 1 or out.stride(-2) != head_dim:
-+        return None
-+    if batch > 1 and out.stride(0) != seq * out.stride(1):
-+        return None
-+    return out.stride(1)
-+
-+
-+def can_use_usp_merge_heads_triton(
-+    x: torch.Tensor, out: torch.Tensor | None = None
-+) -> bool:
-+    return (
-+        torch.version.hip is not None
-+        and x.is_cuda
-+        and x.dim() == 5
-+        and x.dtype in _SUPPORTED_DTYPES
-+        and x.numel() > 0
-+        and x.is_contiguous()
-+        and (out is None or _row_stride(out, x) is not None)
-+    )
-+
-+
-+def usp_merge_heads_triton(
-+    x: torch.Tensor, out: torch.Tensor | None = None
-+) -> torch.Tensor:
-+    world, seq, batch, heads, head_dim = x.shape
-+    if out is None:
-+        out = x.new_empty((batch, seq, world * heads, head_dim))
-+    chunk = heads * head_dim
-+    with torch.cuda.device(x.device):
-+        _usp_merge_heads_rows_kernel[(batch * seq,)](
-+            out,
-+            x,
-+            seq,
-+            batch,
-+            _row_stride(out, x),
-+            CHUNK=chunk,
-+            WORLD=world,
-+            BLOCK=triton.next_power_of_2(chunk),
-+            num_warps=4,
-+        )
-+    return out
 diff --git a/python/sglang/kernels/ops/diffusion/norm/rmsnorm_scale_shift_triton.py b/python/sglang/kernels/ops/diffusion/norm/rmsnorm_scale_shift_triton.py
-index f8abed64..f2bcb924 100644
+index f8abed64c5..f2bcb924ee 100644
 --- a/python/sglang/kernels/ops/diffusion/norm/rmsnorm_scale_shift_triton.py
 +++ b/python/sglang/kernels/ops/diffusion/norm/rmsnorm_scale_shift_triton.py
 @@ -410,3 +410,87 @@ __all__ = [
@@ -481,10 +395,57 @@ index f8abed64..f2bcb924 100644
 +        )
 +    return q_out, fp8_scale, x.dtype
 diff --git a/python/sglang/kernels/ops/diffusion/norm/rocm_norm_scale_shift_triton.py b/python/sglang/kernels/ops/diffusion/norm/rocm_norm_scale_shift_triton.py
-index 99aa7418..0f09a47c 100644
+index 99aa741866..2daacd6cbc 100644
 --- a/python/sglang/kernels/ops/diffusion/norm/rocm_norm_scale_shift_triton.py
 +++ b/python/sglang/kernels/ops/diffusion/norm/rocm_norm_scale_shift_triton.py
-@@ -150,3 +150,139 @@ def rocm_norm_scale_shift(
+@@ -18,6 +18,7 @@ def _norm_scale_shift_kernel(
+     out_ptr,
+     residual_ptr,
+     x_ptr,
++    x_bias_ptr,
+     gate_ptr,
+     weight_ptr,
+     bias_ptr,
+@@ -29,6 +30,7 @@ def _norm_scale_shift_kernel(
+     HAS_RESIDUAL: tl.constexpr,
+     HAS_GATE: tl.constexpr,
+     HAS_AFFINE: tl.constexpr,
++    HAS_X_BIAS: tl.constexpr,
+     SCALE_VEC: tl.constexpr,
+     SHIFT_VEC: tl.constexpr,
+ ):
+@@ -38,6 +40,8 @@ def _norm_scale_shift_kernel(
+     off = row * D + cols
+ 
+     h = tl.load(x_ptr + off, mask=mask, other=0.0).to(tl.float32)
++    if HAS_X_BIAS:
++        h = h + tl.load(x_bias_ptr + cols, mask=mask, other=0.0).to(tl.float32)
+     if HAS_RESIDUAL:
+         res = tl.load(residual_ptr + off, mask=mask, other=0.0).to(tl.float32)
+         if HAS_GATE:
+@@ -91,6 +95,7 @@ def rocm_norm_scale_shift(
+     eps: float,
+     residual: torch.Tensor | None = None,
+     gate: torch.Tensor | int | None = None,
++    x_bias: torch.Tensor | None = None,
+ ) -> tuple[torch.Tensor, torch.Tensor | None] | None:
+     """(modulated, residual + gate * x), both in x.dtype; None when unsupported."""
+     if (
+@@ -134,6 +139,7 @@ def rocm_norm_scale_shift(
+         out,
+         residual if has_res else x,
+         x,
++        x_bias.contiguous() if x_bias is not None else x,
+         gate if has_gate else x,
+         weight if weight is not None else x,
+         bias if bias is not None else x,
+@@ -145,8 +151,152 @@ def rocm_norm_scale_shift(
+         HAS_RESIDUAL=has_res,
+         HAS_GATE=has_gate,
+         HAS_AFFINE=weight is not None,
++        HAS_X_BIAS=x_bias is not None,
+         SCALE_VEC=scale_vec,
+         SHIFT_VEC=shift_vec,
          num_warps=8,
      )
      return out, residual_out
@@ -500,6 +461,7 @@ index 99aa7418..0f09a47c 100644
 +    fp8_scale_ptr,
 +    residual_ptr,
 +    x_ptr,
++    x_bias_ptr,
 +    gate_ptr,
 +    weight_ptr,
 +    bias_ptr,
@@ -511,6 +473,7 @@ index 99aa7418..0f09a47c 100644
 +    HAS_RESIDUAL: tl.constexpr,
 +    HAS_GATE: tl.constexpr,
 +    HAS_AFFINE: tl.constexpr,
++    HAS_X_BIAS: tl.constexpr,
 +    SCALE_VEC: tl.constexpr,
 +    SHIFT_VEC: tl.constexpr,
 +):
@@ -520,6 +483,8 @@ index 99aa7418..0f09a47c 100644
 +    off = row * D + cols
 +
 +    h = tl.load(x_ptr + off, mask=mask, other=0.0).to(tl.float32)
++    if HAS_X_BIAS:
++        h = h + tl.load(x_bias_ptr + cols, mask=mask, other=0.0).to(tl.float32)
 +    if HAS_RESIDUAL:
 +        res = tl.load(residual_ptr + off, mask=mask, other=0.0).to(tl.float32)
 +        if HAS_GATE:
@@ -563,6 +528,7 @@ index 99aa7418..0f09a47c 100644
 +    eps: float,
 +    residual: torch.Tensor | None = None,
 +    gate: torch.Tensor | int | None = None,
++    x_bias: torch.Tensor | None = None,
 +) -> tuple[tuple[torch.Tensor, torch.Tensor, torch.dtype], torch.Tensor | None] | None:
 +    """Fused (residual + gate * x) -> LayerNorm -> scale/shift -> dynamic per-token FP8 quant."""
 +    if (
@@ -608,6 +574,7 @@ index 99aa7418..0f09a47c 100644
 +        fp8_scale,
 +        residual if has_res else x,
 +        x,
++        x_bias.contiguous() if x_bias is not None else x,
 +        gate if has_gate else x,
 +        weight if weight is not None else x,
 +        bias if bias is not None else x,
@@ -619,207 +586,14 @@ index 99aa7418..0f09a47c 100644
 +        HAS_RESIDUAL=has_res,
 +        HAS_GATE=has_gate,
 +        HAS_AFFINE=weight is not None,
++        HAS_X_BIAS=x_bias is not None,
 +        SCALE_VEC=scale_vec,
 +        SHIFT_VEC=shift_vec,
 +        num_warps=8,
 +    )
 +    return (q_out, fp8_scale, x.dtype), residual_out
-diff --git a/python/sglang/kernels/ops/diffusion/quant/__init__.py b/python/sglang/kernels/ops/diffusion/quant/__init__.py
-new file mode 100644
-index 00000000..98813136
---- /dev/null
-+++ b/python/sglang/kernels/ops/diffusion/quant/__init__.py
-@@ -0,0 +1 @@
-+# SPDX-License-Identifier: Apache-2.0
-diff --git a/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py b/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py
-new file mode 100644
-index 00000000..7a604a84
---- /dev/null
-+++ b/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py
-@@ -0,0 +1,181 @@
-+# SPDX-License-Identifier: Apache-2.0
-+"""Fused activation + dynamic per-token FP8 quantization kernels for AMD gfx950.
-+
-+Eliminates intermediate BF16 HBM round-trips and standalone per_token_quant_hip
-+launches before Online FP8 GEMMs on MiniMax-H3 (SwiGLU -> fc2) and Wan2.2
-+(GELU-tanh -> ff2).
-+"""
-+
-+from __future__ import annotations
-+
-+import torch
-+import triton
-+import triton.language as tl
-+
-+_FP8_MAX = tl.constexpr(448.0)
-+
-+
-+@triton.jit
-+def _swiglu_per_token_fp8_kernel(
-+    x_ptr,
-+    q_ptr,
-+    scale_ptr,
-+    stride_xm,
-+    stride_qm,
-+    N: tl.constexpr,
-+    BLOCK_N: tl.constexpr,
-+):
-+    """Fused silu(gate) * up + dynamic per-token E4M3FN FP8 quantization.
-+
-+    Input ``x`` has shape ``[M, 2 * N]`` with ``gate = x[:, :N]``, ``up = x[:, N:]``.
-+    Outputs ``q`` ``[M, N]`` float8_e4m3fn and ``scale`` ``[M, 1]`` float32.
-+    """
-+    row = tl.program_id(0).to(tl.int64)
-+    x_row = x_ptr + row * stride_xm
-+    q_row = q_ptr + row * stride_qm
-+
-+    # Pass 1: compute SwiGLU and track row absmax (single pass when N <= BLOCK_N)
-+    if BLOCK_N >= N:
-+        offs = tl.arange(0, BLOCK_N)
-+        mask = offs < N
-+        gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+        up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
-+        val = (gate * tl.sigmoid(gate)) * up
-+        amax = tl.max(tl.abs(val), axis=0)
-+        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
-+        inv_scale = 1.0 / scale
-+        qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
-+        tl.store(q_row + offs, qval, mask=mask)
-+        tl.store(scale_ptr + row, scale)
-+    else:
-+        amax = 0.0
-+        for start in range(0, N, BLOCK_N):
-+            offs = start + tl.arange(0, BLOCK_N)
-+            mask = offs < N
-+            gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+            up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
-+            val = (gate * tl.sigmoid(gate)) * up
-+            amax = tl.maximum(amax, tl.max(tl.abs(val), axis=0))
-+        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
-+        inv_scale = 1.0 / scale
-+        tl.store(scale_ptr + row, scale)
-+        for start in range(0, N, BLOCK_N):
-+            offs = start + tl.arange(0, BLOCK_N)
-+            mask = offs < N
-+            gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+            up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
-+            val = (gate * tl.sigmoid(gate)) * up
-+            qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
-+            tl.store(q_row + offs, qval, mask=mask)
-+
-+
-+@triton.jit
-+def _gelu_tanh_per_token_fp8_kernel(
-+    x_ptr,
-+    q_ptr,
-+    scale_ptr,
-+    stride_xm,
-+    stride_qm,
-+    N: tl.constexpr,
-+    BLOCK_N: tl.constexpr,
-+):
-+    """Fused approximate GELU (tanh) + dynamic per-token E4M3FN FP8 quantization.
-+
-+    Input ``x`` has shape ``[M, N]`` (already includes bias from ff1 GEMM epilogue).
-+    Outputs ``q`` ``[M, N]`` float8_e4m3fn and ``scale`` ``[M, 1]`` float32.
-+    """
-+    row = tl.program_id(0).to(tl.int64)
-+    x_row = x_ptr + row * stride_xm
-+    q_row = q_ptr + row * stride_qm
-+    k0 = 0.7978845608028654  # sqrt(2 / pi)
-+    k1 = 0.044715
-+
-+    if BLOCK_N >= N:
-+        offs = tl.arange(0, BLOCK_N)
-+        mask = offs < N
-+        v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+        inner = k0 * (v + k1 * v * v * v)
-+        # tanh(x) = 2 * sigmoid(2x) - 1
-+        t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
-+        val = 0.5 * v * (1.0 + t)
-+        amax = tl.max(tl.abs(val), axis=0)
-+        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
-+        inv_scale = 1.0 / scale
-+        qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
-+        tl.store(q_row + offs, qval, mask=mask)
-+        tl.store(scale_ptr + row, scale)
-+    else:
-+        amax = 0.0
-+        for start in range(0, N, BLOCK_N):
-+            offs = start + tl.arange(0, BLOCK_N)
-+            mask = offs < N
-+            v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+            inner = k0 * (v + k1 * v * v * v)
-+            t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
-+            val = 0.5 * v * (1.0 + t)
-+            amax = tl.maximum(amax, tl.max(tl.abs(val), axis=0))
-+        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
-+        inv_scale = 1.0 / scale
-+        tl.store(scale_ptr + row, scale)
-+        for start in range(0, N, BLOCK_N):
-+            offs = start + tl.arange(0, BLOCK_N)
-+            mask = offs < N
-+            v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
-+            inner = k0 * (v + k1 * v * v * v)
-+            t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
-+            val = 0.5 * v * (1.0 + t)
-+            qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
-+            tl.store(q_row + offs, qval, mask=mask)
-+
-+
-+def silu_mul_per_token_fp8(hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.dtype]:
-+    """Fused SwiGLU + dynamic per-token FP8 quant for MiniMax-H3 fc1 -> fc2."""
-+    orig_shape = hidden.shape
-+    orig_dtype = hidden.dtype
-+    x2d = hidden.reshape(-1, orig_shape[-1])
-+    if not x2d.is_contiguous():
-+        x2d = x2d.contiguous()
-+    M, N2 = x2d.shape
-+    N = N2 // 2
-+    q = torch.empty((M, N), dtype=torch.float8_e4m3fn, device=x2d.device)
-+    scale = torch.empty((M, 1), dtype=torch.float32, device=x2d.device)
-+    # Single-pass when N <= 16384 (MiniMax-H3 N=14336 fits in 16384 with num_warps=8!)
-+    block_n = min(triton.next_power_of_2(N), 16384)
-+    num_warps = 8 if block_n >= 4096 else 4
-+    _swiglu_per_token_fp8_kernel[(M,)](
-+        x2d,
-+        q,
-+        scale,
-+        x2d.stride(0),
-+        q.stride(0),
-+        N=N,
-+        BLOCK_N=block_n,
-+        num_warps=num_warps,
-+    )
-+    return q.view(*orig_shape[:-1], N), scale, orig_dtype
-+
-+
-+def gelu_tanh_per_token_fp8(hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.dtype]:
-+    """Fused approximate GELU (tanh) + dynamic per-token FP8 quant for Wan2.2 ff1 -> ff2."""
-+    orig_shape = hidden.shape
-+    orig_dtype = hidden.dtype
-+    x2d = hidden.reshape(-1, orig_shape[-1])
-+    if not x2d.is_contiguous():
-+        x2d = x2d.contiguous()
-+    M, N = x2d.shape
-+    q = torch.empty((M, N), dtype=torch.float8_e4m3fn, device=x2d.device)
-+    scale = torch.empty((M, 1), dtype=torch.float32, device=x2d.device)
-+    # Wan2.2 N=13824 fits in single-pass BLOCK_N=16384 with num_warps=8!
-+    block_n = min(triton.next_power_of_2(N), 16384)
-+    num_warps = 8 if block_n >= 4096 else 4
-+    _gelu_tanh_per_token_fp8_kernel[(M,)](
-+        x2d,
-+        q,
-+        scale,
-+        x2d.stride(0),
-+        q.stride(0),
-+        N=N,
-+        BLOCK_N=block_n,
-+        num_warps=num_warps,
-+    )
-+    return q.view(*orig_shape[:-1], N), scale, orig_dtype
 diff --git a/python/sglang/kernels/ops/diffusion/rope/qknorm_rope_jit.py b/python/sglang/kernels/ops/diffusion/rope/qknorm_rope_jit.py
-index 3d5c684a..81e0b17f 100644
+index 3d5c684a99..81e0b17f71 100644
 --- a/python/sglang/kernels/ops/diffusion/rope/qknorm_rope_jit.py
 +++ b/python/sglang/kernels/ops/diffusion/rope/qknorm_rope_jit.py
 @@ -45,6 +45,7 @@ def _jit_qknorm_rope_module(
@@ -925,146 +699,8 @@ index 3d5c684a..81e0b17f 100644
 +        local_heads,
 +        eps,
 +    )
-diff --git a/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py b/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py
-new file mode 100644
-index 00000000..275e5923
---- /dev/null
-+++ b/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py
-@@ -0,0 +1,132 @@
-+# SPDX-License-Identifier: Apache-2.0
-+"""RMSNorm across heads fused with GPT-J (interleaved) RoPE for q and k in one launch."""
-+
-+import torch
-+import triton
-+import triton.language as tl
-+
-+
-+@triton.jit
-+def _rmsnorm_interleaved_rope_qk_kernel(
-+    q_out_ptr,
-+    k_out_ptr,
-+    q_ptr,
-+    k_ptr,
-+    wq_ptr,
-+    wk_ptr,
-+    cos_ptr,
-+    sin_ptr,
-+    num_heads,
-+    cos_rows,
-+    stride_q_tok,
-+    stride_k_tok,
-+    stride_cs_tok,
-+    eps,
-+    HEAD_DIM: tl.constexpr,
-+    BLOCK_HEADS: tl.constexpr,
-+):
-+    tok = tl.program_id(0).to(tl.int64)
-+    is_q = tl.program_id(1) == 0
-+    half: tl.constexpr = HEAD_DIM // 2
-+    heads = tl.arange(0, BLOCK_HEADS)
-+    offs = heads[:, None] * HEAD_DIM + tl.arange(0, HEAD_DIM)[None, :]
-+    mask = (heads < num_heads)[:, None]
-+    src = tl.where(is_q, q_ptr + tok * stride_q_tok, k_ptr + tok * stride_k_tok)
-+    dst = tl.where(is_q, q_out_ptr, k_out_ptr) + tok * num_heads * HEAD_DIM
-+    w_ptr = tl.where(is_q, wq_ptr, wk_ptr)
-+    x_raw = tl.load(src + offs, mask=mask, other=0.0)
-+    x = x_raw.to(tl.float32)
-+    w = tl.load(w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
-+
-+    sum_sq = tl.sum(tl.sum(x * x, axis=1), axis=0)
-+    rstd = tl.math.rsqrt(sum_sq / (num_heads * HEAD_DIM) + eps)
-+    y = (x * rstd * w).to(x_raw.dtype).to(tl.float32)
-+
-+    y1, y2 = tl.split(tl.reshape(y, (BLOCK_HEADS, half, 2)))
-+    cs = (tok % cos_rows) * stride_cs_tok + tl.arange(0, half)
-+    cos = tl.load(cos_ptr + cs).to(tl.float32)[None, :]
-+    sin = tl.load(sin_ptr + cs).to(tl.float32)[None, :]
-+    o1 = tl.fma(-y2, sin, y1 * cos).to(x_raw.dtype)
-+    o2 = tl.fma(y1, sin, y2 * cos).to(x_raw.dtype)
-+    tl.store(
-+        dst + offs, tl.reshape(tl.join(o1, o2), (BLOCK_HEADS, HEAD_DIM)), mask=mask
-+    )
-+
-+
-+def can_use_rmsnorm_interleaved_rope_qk(
-+    q: torch.Tensor,
-+    k: torch.Tensor,
-+    weight_q: torch.Tensor,
-+    weight_k: torch.Tensor,
-+    cos: torch.Tensor,
-+    sin: torch.Tensor,
-+    head_size: int,
-+) -> bool:
-+    if q.dim() < 2:
-+        return False
-+    hidden = q.shape[-1]
-+    return (
-+        q.is_cuda
-+        and torch.version.hip is not None
-+        and all(t.device == q.device for t in (k, weight_q, weight_k, cos, sin))
-+        and q.shape == k.shape
-+        and q.dtype == k.dtype
-+        and q.dtype in (torch.bfloat16, torch.float16)
-+        and q.stride(-1) == 1
-+        and k.stride(-1) == 1
-+        and head_size >= 2
-+        and triton.next_power_of_2(head_size) == head_size
-+        and hidden >= head_size
-+        and hidden % head_size == 0
-+        and weight_q.shape == (hidden,)
-+        and weight_k.shape == (hidden,)
-+        and weight_q.dtype == weight_k.dtype
-+        and weight_q.is_contiguous()
-+        and weight_k.is_contiguous()
-+        and cos.dim() == 2
-+        and cos.shape == sin.shape
-+        and cos.shape[-1] == head_size // 2
-+        and q.shape[-2] == cos.shape[0]
-+    )
-+
-+
-+def rmsnorm_interleaved_rope_qk(
-+    q: torch.Tensor,
-+    k: torch.Tensor,
-+    weight_q: torch.Tensor,
-+    weight_k: torch.Tensor,
-+    eps: float,
-+    cos: torch.Tensor,
-+    sin: torch.Tensor,
-+    head_size: int,
-+) -> tuple[torch.Tensor, torch.Tensor]:
-+    hidden = q.shape[-1]
-+    num_heads = hidden // head_size
-+    q2d = q.reshape(-1, hidden)
-+    k2d = k.reshape(-1, hidden)
-+    cos = cos.contiguous()
-+    sin = sin.contiguous()
-+    num_tokens = q2d.shape[0]
-+    out_shape = (*q.shape[:-1], num_heads, head_size)
-+    q_out = torch.empty(out_shape, dtype=q.dtype, device=q.device)
-+    k_out = torch.empty(out_shape, dtype=k.dtype, device=k.device)
-+    _rmsnorm_interleaved_rope_qk_kernel[(num_tokens, 2)](
-+        q_out,
-+        k_out,
-+        q2d,
-+        k2d,
-+        weight_q,
-+        weight_k,
-+        cos,
-+        sin,
-+        num_heads,
-+        cos.shape[0],
-+        q2d.stride(0),
-+        k2d.stride(0),
-+        cos.stride(0),
-+        eps,
-+        HEAD_DIM=head_size,
-+        BLOCK_HEADS=triton.next_power_of_2(num_heads),
-+        num_warps=4,
-+    )
-+    return q_out, k_out
 diff --git a/python/sglang/multimodal_gen/envs.py b/python/sglang/multimodal_gen/envs.py
-index b8687dcb..f0158ef9 100644
+index b8687dcb8d..f0158ef912 100644
 --- a/python/sglang/multimodal_gen/envs.py
 +++ b/python/sglang/multimodal_gen/envs.py
 @@ -41,6 +41,7 @@ if TYPE_CHECKING:
@@ -1093,7 +729,7 @@ index b8687dcb..f0158ef9 100644
  _register_number("SGLANG_DIFFUSION_SDMA_STRIPE_MIN_BYTES", int, 262144)
  _register_number("SGLANG_DIFFUSION_SDMA_TIMEOUT_MS", float, 60000.0)
 diff --git a/python/sglang/multimodal_gen/runtime/distributed/device_communicators/ipc_a2a_multi.py b/python/sglang/multimodal_gen/runtime/distributed/device_communicators/ipc_a2a_multi.py
-index c1ef5fe1..7858d914 100644
+index c1ef5fe1e6..7858d914ed 100644
 --- a/python/sglang/multimodal_gen/runtime/distributed/device_communicators/ipc_a2a_multi.py
 +++ b/python/sglang/multimodal_gen/runtime/distributed/device_communicators/ipc_a2a_multi.py
 @@ -1935,7 +1935,7 @@ def ulysses_pipelined_attention(
@@ -1106,7 +742,7 @@ index c1ef5fe1..7858d914 100644
              return None
          return SDMA_A2A.pipelined_attention(
 diff --git a/python/sglang/multimodal_gen/runtime/distributed/device_communicators/sdma_a2a.py b/python/sglang/multimodal_gen/runtime/distributed/device_communicators/sdma_a2a.py
-index d667141e..a0de32e6 100644
+index d667141ec8..9045480626 100644
 --- a/python/sglang/multimodal_gen/runtime/distributed/device_communicators/sdma_a2a.py
 +++ b/python/sglang/multimodal_gen/runtime/distributed/device_communicators/sdma_a2a.py
 @@ -38,6 +38,8 @@ process group, and release the old ``hipMalloc`` allocation on growth so
@@ -1492,7 +1128,7 @@ index d667141e..a0de32e6 100644
          )
          return reference
  
-@@ -1479,7 +1797,19 @@ class SdmaA2AState:
+@@ -1479,7 +1797,20 @@ class SdmaA2AState:
              return None
          if check in self.verified:
              check = None
@@ -1507,22 +1143,24 @@ index d667141e..a0de32e6 100644
 +                )
 +                _prev_suspend_ts = getattr(_aiter_mod, "_SUSPEND_TAIL_SPLIT", False)
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = True
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = True
 +            except Exception:
 +                _aiter_mod = None
 +            reference = sequential()
  
          esz = q.element_size()
          kv_spans = plan.kv_exchange_groups()
-@@ -1490,6 +1820,8 @@ class SdmaA2AState:
+@@ -1490,6 +1821,9 @@ class SdmaA2AState:
          layout = _AttentionLayout(plan, esz, kv_spans)
          slot = self._begin_attention(layout, q.device, needs_send=produce is None)
          if slot is None:
 +            if _aiter_mod is not None:
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
              return None
          q_off, k_off, v_off = layout.q_off, layout.k_off, layout.v_off
          out_off, out_peer_bytes = layout.out_off, layout.out_peer_bytes
-@@ -1678,9 +2010,55 @@ class SdmaA2AState:
+@@ -1678,9 +2012,55 @@ class SdmaA2AState:
              else:
                  # Pack & post group 0 first so group 0's SDMA transfer hides the
                  # packing of groups 1..G-1 and this rank's local slot copies.
@@ -1578,7 +1216,7 @@ index d667141e..a0de32e6 100644
                      qs = pack_part(q, 0, h0, gh)
                      in_keep.append(qs)
                      sends = {p: [seg_for_peer(qs, p, q_off[g], 0, gh)] for p in peers}
-@@ -1725,127 +2103,197 @@ class SdmaA2AState:
+@@ -1725,127 +2105,197 @@ class SdmaA2AState:
                  device=q.device,
              )
  
@@ -1891,17 +1529,18 @@ index d667141e..a0de32e6 100644
  
          except BaseException:
              self._drain_on_error(
-@@ -1853,6 +2301,9 @@ class SdmaA2AState:
+@@ -1853,6 +2303,10 @@ class SdmaA2AState:
                  keep=tuple(in_keep) + tuple(out_keep) + (self._send_scratch,),
              )
              raise
 +        finally:
 +            if _aiter_mod is not None:
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
          if squeeze:
              merged = merged[0]
          if check is not None:
-@@ -2149,6 +2600,300 @@ class SdmaA2AState:
+@@ -2149,6 +2603,620 @@ class SdmaA2AState:
          return out
  
  
@@ -1913,14 +1552,45 @@ index d667141e..a0de32e6 100644
 +        num_heads: int,
 +        head_dim: int,
 +        groups: int = -1,
++        wan_2g: bool = False,
 +    ) -> _PipelinePlan | None:
 +        """Return the cached ``_PipelinePlan`` for ``fused_mha_attention``."""
 +        heads = (num_heads, num_heads, num_heads)
-+        shapes = ("fused_mha", s_local, heads, head_dim, groups)
++        shapes = ("fused_mha_wan2g" if wan_2g else "fused_mha", s_local, heads, head_dim, groups)
 +        if shapes not in self.plans:
-+            self.plans[shapes] = self._plan_from_dims(
-+                1, s_local, heads, head_dim, groups
-+            )
++            plan = None
++            if (
++                wan_2g
++                and groups < 0
++                and self.world >= 2
++                and s_local > 0
++                and head_dim == 128
++                and num_heads % self.world == 0
++                and self._device_cus() == 256
++            ):
++                hl = num_heads // self.world
++                rows = self.world * s_local
++                g2 = None
++                _q_attn = bool(os.getenv("SGLANG_ROCM_MHA_V4_FP8_MODE", "").strip())
++                if self.world == 4 and hl == 10 and rows >= 32768:
++                    g2 = (2, 6, 2) if _q_attn else (1, 8, 1)
++                elif self.world == 2 and hl == 20 and rows >= 32768:
++                    g2 = (4, 12, 4)
++                if g2 is not None:
++                    plan = _PipelinePlan(
++                        batch=1,
++                        s_local=s_local,
++                        heads=heads,
++                        head_dim=head_dim,
++                        replicated=(0, 0, 0),
++                        replicated_first=True,
++                        world=self.world,
++                        groups=len(g2),
++                        group_sizes=g2,
++                    )
++            if plan is None:
++                plan = self._plan_from_dims(1, s_local, heads, head_dim, groups)
++            self.plans[shapes] = plan
 +        return self.plans[shapes]
 +
 +    def fused_mha_attention(
@@ -1988,6 +1658,7 @@ index d667141e..a0de32e6 100644
 +
 +                _prev_suspend_ts = getattr(_aiter_mod, "_SUSPEND_TAIL_SPLIT", False)
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = True
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = True
 +            except Exception:
 +                _aiter_mod = None
 +            reference_attn = sequential_attn()
@@ -2000,6 +1671,7 @@ index d667141e..a0de32e6 100644
 +        if slot is None:
 +            if _aiter_mod is not None:
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
 +            return None
 +
 +        q_off, k_off, v_off = layout.q_off, layout.k_off, layout.v_off
@@ -2189,6 +1861,7 @@ index d667141e..a0de32e6 100644
 +        finally:
 +            if _aiter_mod is not None:
 +                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
 +
 +        if check is not None:
 +            # Verify attention output byte-for-byte against sequential reference.
@@ -2199,11 +1872,297 @@ index d667141e..a0de32e6 100644
 +        return out
 +
 +
++    def fused_mha_attention_3g_wan(
++        self,
++        *,
++        s_local: int,
++        num_heads: int,
++        head_dim: int,
++        dtype: torch.dtype,
++        device: torch.device,
++        groups: int,
++        produce_qk,
++        produce_v0,
++        produce_v_rest,
++        attend,
++        project_first,
++        project_last_add,
++        sequential_attn=None,
++        signature=None,
++    ) -> torch.Tensor | None:
++        """3-group zero-exposed-SDMA MHA pipeline for Wan2.2 across-heads QK-Norm.
++
++        Timeline (G == 3 groups, e.g. (1, 8, 1) on 8G / (2, 16, 2) on 4G):
++          1. ``produce_qk`` runs QK GEMM + fused across-heads QK-RMSNorm+RoPE+3g-pack;
++             immediately posts ``(qs0, ks0)`` on SDMA.
++          2. ``produce_v0`` runs V0 GEMM + pack while ``(qs0, ks0)`` flies; posts ``vs0``.
++          3. ``produce_v_rest`` runs V_rest GEMM + 2g-pack while ``(qs0, ks0, vs0)``
++             finishes on SDMA (hides 100% of exposed input SDMA wait).
++          4. wait(g0) -> post(g1) -> attend(g0) -> post(ret0).
++          5. wait(g1) -> post(g2) -> attend(g1) -> post(ret1).
++          6. wait(g2) -> attend(g2) -> post(ret2).
++          7. wait(ret0, ret1) -> merge(g0+g1 -> buf_first) -> project_first(buf_first)
++             (hides 100% of ret2 on SDMA).
++          8. wait(ret2) -> merge(g2 -> buf_last) -> project_last_add(buf_last, out).
++        """
++        world, r, peers = self.world, self.rank, self.peers
++        plan = self.resolve_fused_mha_plan(
++            s_local=s_local,
++            num_heads=num_heads,
++            head_dim=head_dim,
++            groups=groups,
++            wan_2g=True,
++        )
++        if plan is None or plan.groups != 3 or plan.kv_shared:
++            return None
++        group_sizes = plan.part_group_sizes(0)
++        g0, g1, g2 = group_sizes[0], group_sizes[1], group_sizes[2]
++
++        key = ("sdma_fused_mha_wan3g", plan, dtype)
++        check = None if sequential_attn is None else (key, signature)
++        if check in self.mismatched:
++            return None
++        if check in self.verified:
++            check = None
++
++        reference_attn = None
++        _aiter_mod = None
++        _prev_suspend_ts = False
++        if check is not None:
++            try:
++                from sglang.multimodal_gen.runtime.layers.attention.backends import (
++                    aiter as _aiter_mod,
++                )
++
++                _prev_suspend_ts = getattr(_aiter_mod, "_SUSPEND_TAIL_SPLIT", False)
++                _aiter_mod._SUSPEND_TAIL_SPLIT = True
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = True
++            except Exception:
++                _aiter_mod = None
++            reference_attn = sequential_attn()
++
++        esz = torch.empty((), dtype=dtype).element_size()
++        total_rows = world * s_local
++        kv_spans = plan.kv_exchange_groups()
++        layout = _AttentionLayout(plan, esz, kv_spans)
++        slot = self._begin_attention(layout, device, needs_send=True)
++        if slot is None:
++            if _aiter_mod is not None:
++                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
++            return None
++
++        q_off, k_off, v_off = layout.q_off, layout.k_off, layout.v_off
++        out_off, out_peer_bytes = layout.out_off, layout.out_peer_bytes
++        alloc_send = self._send_allocator(dtype, esz)
++        sr = r * s_local
++
++        def slot_3d(dst_base: int, gh: int) -> torch.Tensor:
++            return self.view(
++                slot + dst_base, total_rows * gh * head_dim * esz, dtype
++            ).view(total_rows, gh, head_dim)
++
++        def seg_for_peer(
++            buf: torch.Tensor, peer: int, dst_base: int, gh: int
++        ) -> tuple[int, int, int]:
++            pb = s_local * gh * head_dim * esz
++            return (
++                buf.data_ptr() + peer * pb,
++                pb,
++                slot + dst_base + r * pb,
++            )
++
++        in_keep: list[torch.Tensor] = []
++        arrivals: list[tuple[int, int, int]] = []
++        returns: list[tuple[int, int, int]] = []
++        out_keep: list[torch.Tensor] = []
++        local_h = plan.local_heads(0)
++        h_first = g0 + g1
++        buf_first = torch.empty(
++            (s_local, world * h_first * head_dim), dtype=dtype, device=device
++        )
++        buf_last = torch.empty(
++            (s_local, world * g2 * head_dim), dtype=dtype, device=device
++        )
++        merged_check = (
++            torch.empty(
++                (s_local, world * local_h * head_dim), dtype=dtype, device=device
++            )
++            if check is not None
++            else None
++        )
++
++        try:
++            qs = [alloc_send((world, s_local, gh, head_dim)) for gh in group_sizes]
++            ks = [alloc_send((world, s_local, gh, head_dim)) for gh in group_sizes]
++            vs = [alloc_send((world, s_local, gh, head_dim)) for gh in group_sizes]
++            in_keep.extend(qs + ks + vs)
++
++            own_q = [slot_3d(q_off[i], gh)[sr : sr + s_local] for i, gh in enumerate(group_sizes)]
++            own_k = [slot_3d(k_off[i], gh)[sr : sr + s_local] for i, gh in enumerate(group_sizes)]
++            own_v = [slot_3d(v_off[i], gh)[sr : sr + s_local] for i, gh in enumerate(group_sizes)]
++
++            # 1. QK GEMM + single-launch across-heads norm+rope+3g-pack -> immediately post Q0/K0
++            produce_qk(
++                qs[0], ks[0], own_q[0], own_k[0],
++                qs[1], ks[1], own_q[1], own_k[1],
++                qs[2], ks[2], own_q[2], own_k[2],
++            )
++            arr0_qk = self.post_multi(
++                {
++                    p: [
++                        seg_for_peer(qs[0], p, q_off[0], g0),
++                        seg_for_peer(ks[0], p, k_off[0], g0),
++                    ]
++                    for p in peers
++                }
++            )
++            arrivals.append(arr0_qk)
++
++            # 2. V0 GEMM + pack while Q0/K0 flies -> post V0
++            produce_v0(vs[0], own_v[0])
++            arr0_v = self.post_multi(
++                {p: [seg_for_peer(vs[0], p, v_off[0], g0)] for p in peers}
++            )
++            arrivals.append(arr0_v)
++
++            # 3. Overlap V_rest (g1+g2) GEMM + 2g-pack behind Q0/K0/V0 SDMA
++            produce_v_rest(vs[1], own_v[1], vs[2], own_v[2])
++
++            # 4. Wait g0 -> post g1 -> attend(g0) -> post ret0
++            self.wait(arr0_qk)
++            self.wait(arr0_v)
++            arr1 = self.post_multi(
++                {
++                    p: [
++                        seg_for_peer(qs[1], p, q_off[1], g1),
++                        seg_for_peer(ks[1], p, k_off[1], g1),
++                        seg_for_peer(vs[1], p, v_off[1], g1),
++                    ]
++                    for p in peers
++                }
++            )
++            arrivals.append(arr1)
++            out0 = attend(
++                slot_3d(q_off[0], g0), slot_3d(k_off[0], g0), slot_3d(v_off[0], g0)
++            ).contiguous()
++            out_keep.append(out0)
++            rb0 = g0 * head_dim * esz
++            op0 = out0.data_ptr()
++            pd0 = slot + out_off[0] + r * out_peer_bytes[0]
++            ret0 = self.post_multi(
++                {p: [(op0 + p * s_local * rb0, s_local * rb0, pd0)] for p in peers}
++            )
++            returns.append(ret0)
++            own_out0 = out0[sr : sr + s_local]
++            recv0 = self.view(slot + out_off[0], world * out_peer_bytes[0], dtype).view(
++                world, s_local, g0, head_dim
++            )
++
++            # 5. Wait g1 -> post g2 -> attend(g1) -> post ret1
++            self.wait(arr1)
++            arr2 = self.post_multi(
++                {
++                    p: [
++                        seg_for_peer(qs[2], p, q_off[2], g2),
++                        seg_for_peer(ks[2], p, k_off[2], g2),
++                        seg_for_peer(vs[2], p, v_off[2], g2),
++                    ]
++                    for p in peers
++                }
++            )
++            arrivals.append(arr2)
++            out1 = attend(
++                slot_3d(q_off[1], g1), slot_3d(k_off[1], g1), slot_3d(v_off[1], g1)
++            ).contiguous()
++            out_keep.append(out1)
++            rb1 = g1 * head_dim * esz
++            op1 = out1.data_ptr()
++            pd1 = slot + out_off[1] + r * out_peer_bytes[1]
++            ret1 = self.post_multi(
++                {p: [(op1 + p * s_local * rb1, s_local * rb1, pd1)] for p in peers}
++            )
++            returns.append(ret1)
++            own_out1 = out1[sr : sr + s_local]
++            recv1 = self.view(slot + out_off[1], world * out_peer_bytes[1], dtype).view(
++                world, s_local, g1, head_dim
++            )
++
++            # 6. Wait g2 -> attend(g2) -> post ret2
++            self.wait(arr2)
++            out2 = attend(
++                slot_3d(q_off[2], g2), slot_3d(k_off[2], g2), slot_3d(v_off[2], g2)
++            ).contiguous()
++            out_keep.append(out2)
++            rb2 = g2 * head_dim * esz
++            op2 = out2.data_ptr()
++            pd2 = slot + out_off[2] + r * out_peer_bytes[2]
++            ret2 = self.post_multi(
++                {p: [(op2 + p * s_local * rb2, s_local * rb2, pd2)] for p in peers}
++            )
++            returns.append(ret2)
++            own_out2 = out2[sr : sr + s_local]
++            recv2 = self.view(slot + out_off[2], world * out_peer_bytes[2], dtype).view(
++                world, s_local, g2, head_dim
++            )
++
++            # 7. Wait ret0 & ret1 -> merge into buf_first -> project_first (hides ret2!)
++            self.wait(ret0)
++            self.wait(ret1)
++            _merge_sdma_out_into(
++                recv0, own_out0, buf_first,
++                world=world, rank=r, dst_h0=0, dst_hl=h_first, head_dim=head_dim,
++            )
++            _merge_sdma_out_into(
++                recv1, own_out1, buf_first,
++                world=world, rank=r, dst_h0=g0, dst_hl=h_first, head_dim=head_dim,
++            )
++            if merged_check is not None:
++                _merge_sdma_out_into(
++                    recv0, own_out0, merged_check,
++                    world=world, rank=r, dst_h0=0, dst_hl=local_h, head_dim=head_dim,
++                )
++                _merge_sdma_out_into(
++                    recv1, own_out1, merged_check,
++                    world=world, rank=r, dst_h0=g0, dst_hl=local_h, head_dim=head_dim,
++                )
++            out = project_first(buf_first)
++
++            # 8. Wait ret2 -> merge into buf_last -> project_last_add
++            self.wait(ret2)
++            _merge_sdma_out_into(
++                recv2, own_out2, buf_last,
++                world=world, rank=r, dst_h0=0, dst_hl=g2, head_dim=head_dim,
++            )
++            if merged_check is not None:
++                _merge_sdma_out_into(
++                    recv2, own_out2, merged_check,
++                    world=world, rank=r, dst_h0=h_first, dst_hl=local_h, head_dim=head_dim,
++                )
++            out = project_last_add(buf_last, out)
++        except BaseException:
++            self._drain_on_error(
++                arrivals + returns,
++                keep=tuple(in_keep) + tuple(out_keep) + (self._send_scratch,),
++            )
++            raise
++        finally:
++            if _aiter_mod is not None:
++                _aiter_mod._SUSPEND_TAIL_SPLIT = _prev_suspend_ts
++                _aiter_mod._SUSPEND_OPTIN_FP8_ATTN = False
++
++        if check is not None:
++            ref_flat = reference_attn.reshape(s_local, world * local_h * head_dim)
++            self._first_sight(check, merged_check, ref_flat)
++            if check in self.mismatched:
++                return None
++        return out
++
  SDMA_A2A = SdmaA2AState()
  
  
 diff --git a/python/sglang/multimodal_gen/runtime/layers/attention/backends/aiter.py b/python/sglang/multimodal_gen/runtime/layers/attention/backends/aiter.py
-index 89f239e2..73f73db5 100755
+index 89f239e2c5..8f9d510b74 100755
 --- a/python/sglang/multimodal_gen/runtime/layers/attention/backends/aiter.py
 +++ b/python/sglang/multimodal_gen/runtime/layers/attention/backends/aiter.py
 @@ -4,6 +4,7 @@
@@ -2214,7 +2173,7 @@ index 89f239e2..73f73db5 100755
  
  import aiter
  import torch
-@@ -268,11 +269,28 @@ def _load_mha_v4():
+@@ -268,11 +269,31 @@ def _load_mha_v4():
  # BF16 head-dim-128 dense attention on ROCm (Wan2.2 A14B). It is off by default
  # because its output differs from fmha v3 at BF16 rounding, and a 40-step Wan2.2 run
  # has not matched the default path yet.
@@ -2230,7 +2189,10 @@ index 89f239e2..73f73db5 100755
  _TAIL_MAX_TILES = 96
  _TAIL_KEY_CHUNKS = 8
 +_TAIL_MAX_WAVES_ROCM = 64
++_TAIL_MAX_SPLIT_ROWS = 2048
 +_SUSPEND_TAIL_SPLIT = False
++_SUSPEND_OPTIN_FP8_ATTN = False
++_ROCM_MHA_V4_FP8_MODE = os.getenv("SGLANG_ROCM_MHA_V4_FP8_MODE", "").strip().lower()
 +
 +
 +def _tail_split_chunks(rows: int, heads: int, device: torch.device) -> int:
@@ -2244,7 +2206,7 @@ index 89f239e2..73f73db5 100755
  
  
  def _tail_split_rows(
-@@ -284,7 +302,8 @@ def _tail_split_rows(
+@@ -284,16 +305,64 @@ def _tail_split_rows(
          return None
      cus = _num_cus(device.index)
      waves, rem = divmod(heads * -(-rows // _TILE_ROWS), cus)
@@ -2252,9 +2214,67 @@ index 89f239e2..73f73db5 100755
 +    max_w = max(_TAIL_MAX_WAVES, _TAIL_MAX_WAVES_ROCM)
 +    if not 0 < waves <= max_w or rem == 0 or rem > _TAIL_MAX_TILES:
          return None
-     return waves * cus // heads * _TILE_ROWS
+-    return waves * cus // heads * _TILE_ROWS
++    full_rows = waves * cus // heads * _TILE_ROWS
++    if rows - full_rows > _TAIL_MAX_SPLIT_ROWS:
++        return None
++    return full_rows
  
-@@ -320,7 +339,7 @@ def _tail_split_attention(q, k, v, softmax_scale, out, full_rows):
+ 
+-def _flash(q, k, v, softmax_scale, return_lse=False, out=None):
++def _mha_v4_optin_quant_formats():
++    mode = _ROCM_MHA_V4_FP8_MODE
++    if not mode or _MHA_V4 is None or _SUSPEND_OPTIN_FP8_ATTN:
++        return None
++    AF = _MHA_V4.AttentionFormat
++    ASM = _MHA_V4.AttentionScaleMode
++    if mode == "fp8":
++        return (AF.FP8_E4M3, AF.FP8_E4M3, AF.FP8_E4M3, None, None, None)
++    if mode == "mxfp8":
++        return (AF.FP8_E4M3, AF.FP8_E4M3, AF.FP8_E4M3, ASM.E8M0_PER_1X32, ASM.E8M0_PER_1X32, ASM.F32_PER_TENSOR)
++    if mode == "i8fp8":
++        return (AF.INT8, AF.INT8, AF.FP8_E4M3, None, None, None)
++    if mode == "bf16fp8":
++        return (AF.BF16, AF.BF16, AF.FP8_E4M3, None, None, None)
++    if mode == "mxfp6":
++        return (AF.MXFP6, AF.MXFP6, AF.MXFP6, None, None, None)
++    return None
++
++
++def _flash(q, k, v, softmax_scale, return_lse=False, out=None, kv_splits=1):
+     """Non-causal BSHD attention, written into ``out`` when given; with
+     return_lse also the [B, H, S] softmax LSE. q/k/v need a unit-stride head
+     dim only. MHA v4 for BF16 head dim 128, else fmha v3."""
+     if _MHA_V4 is not None and q.dtype == torch.bfloat16 and q.shape[-1] == 128:
++        qfmt = _mha_v4_optin_quant_formats()
++        if qfmt is not None and not return_lse and q.shape[1] >= 1024 and k.shape[1] >= 1024:
++            qf, kf, vf, qsm, ksm, vsm = qfmt
++            qc = q if q.is_contiguous() else q.contiguous()
++            kc = k if k.is_contiguous() else k.contiguous()
++            vc = v if v.is_contiguous() else v.contiguous()
++            kw = {"softmax_scale": softmax_scale, "out": out, "return_lse": False, "kv_splits": "auto"}
++            if qsm is not None:
++                kw.update(q_scale_mode=qsm, k_scale_mode=ksm, v_scale_mode=vsm)
++            return _MHA_V4.mha_v4(qc, kc, vc, qf, kf, vf, **kw)
++        if (
++            kv_splits == "auto"
++            and not return_lse
++            and q.is_contiguous()
++            and k.is_contiguous()
++            and v.is_contiguous()
++        ):
++            bf16 = _MHA_V4.AttentionFormat.BF16
++            return _MHA_V4.mha_v4(
++                q, k, v, bf16, bf16, bf16,
++                softmax_scale=softmax_scale,
++                out=out,
++                return_lse=False,
++                kv_splits="auto",
++            )
+         result = _mha_v4_bf16_packed(
+             q, k, v, softmax_scale, out=out, return_lse=return_lse
+         )
+@@ -320,7 +389,7 @@ def _tail_split_attention(q, k, v, softmax_scale, out, full_rows):
      the rest with keys split in _TAIL_KEY_CHUNKS ranges, merged by LSE."""
      _flash(q[:, :full_rows], k, v, softmax_scale, out=out[None, :full_rows])
      tail_rows, keys = q.shape[1] - full_rows, k.shape[1]
@@ -2263,13 +2283,15 @@ index 89f239e2..73f73db5 100755
      size = keys // chunks
      split = chunks * size
      q_tail = q[:, full_rows:]
-@@ -512,6 +531,22 @@ class AITerImpl(AttentionImpl):
+@@ -512,7 +581,30 @@ class AITerImpl(AttentionImpl):
              and query.shape[-1] == 128
              and key.shape[2] == query.shape[2]
          ):
+-            return _flash(query, key, value, self.softmax_scale)
 +            if (
 +                query.shape[0] == 1
 +                and not _SUSPEND_TAIL_SPLIT
++                and not _ROCM_MHA_V4_FP8_MODE
 +                and (
 +                    full_rows := _tail_split_rows(
 +                        query.shape[1], query.shape[2], value.shape[-1], query.device
@@ -2283,10 +2305,17 @@ index 89f239e2..73f73db5 100755
 +                    query, key, value, self.softmax_scale, output[0], full_rows
 +                )
 +                return output
-             return _flash(query, key, value, self.softmax_scale)
++            return _flash(
++                query,
++                key,
++                value,
++                self.softmax_scale,
++                kv_splits=1 if _SUSPEND_TAIL_SPLIT else "auto",
++            )
          extra = (
              {"window_size": self.window_size} if self.window_size != (-1, -1) else {}
-@@ -630,9 +665,13 @@ class AITerImpl(AttentionImpl):
+         )
+@@ -630,9 +722,14 @@ class AITerImpl(AttentionImpl):
                      live = apply_attention_sink(res[0][0], res[1][0], self.sinks)
                  else:
                      live = res[0]
@@ -2296,6 +2325,7 @@ index 89f239e2..73f73db5 100755
 +            elif (
 +                self.sinks is None
 +                and not _SUSPEND_TAIL_SPLIT
++                and not _ROCM_MHA_V4_FP8_MODE
 +                and (
 +                    full_rows := _tail_split_rows(
 +                        used, query.shape[1], value.shape[-1], query.device
@@ -2303,7 +2333,22 @@ index 89f239e2..73f73db5 100755
                  )
              ):
                  output = query.new_empty(query.shape[0], query.shape[1], value.shape[2])
-@@ -694,6 +733,19 @@ class AITerImpl(AttentionImpl):
+@@ -646,7 +743,13 @@ class AITerImpl(AttentionImpl):
+                     o_b, lse_b = _flash(q, k, v, self.softmax_scale, return_lse=True)
+                     live = apply_attention_sink(o_b[0], lse_b[0], self.sinks)
+                 else:
+-                    live = _flash(q, k, v, self.softmax_scale)[0]
++                    live = _flash(
++                        q,
++                        k,
++                        v,
++                        self.softmax_scale,
++                        kv_splits=1 if _SUSPEND_TAIL_SPLIT else "auto",
++                    )[0]
+             if used == query.shape[0]:
+                 return live
+             output = query.new_empty(query.shape[0], query.shape[1], value.shape[2])
+@@ -694,6 +797,19 @@ class AITerImpl(AttentionImpl):
      ) -> tuple[torch.Tensor, torch.Tensor]:
          """Attend packed [T, H, D] queries to one rotated KV chunk; returns
          the output and the [H, Tq] softmax LSE."""
@@ -2324,7 +2369,7 @@ index 89f239e2..73f73db5 100755
              q=query.contiguous(),
              k=key.contiguous(),
 diff --git a/python/sglang/multimodal_gen/runtime/layers/layernorm.py b/python/sglang/multimodal_gen/runtime/layers/layernorm.py
-index 1ee89964..5a183ba8 100755
+index 1ee899649a..5a183ba818 100755
 --- a/python/sglang/multimodal_gen/runtime/layers/layernorm.py
 +++ b/python/sglang/multimodal_gen/runtime/layers/layernorm.py
 @@ -5,6 +5,7 @@
@@ -2361,7 +2406,7 @@ index 1ee89964..5a183ba8 100755
      from sglang.kernels.ops.diffusion.norm.rocm_norm_scale_shift_triton import (
          rocm_norm_scale_shift,
 diff --git a/python/sglang/multimodal_gen/runtime/layers/linear.py b/python/sglang/multimodal_gen/runtime/layers/linear.py
-index 7ac17cea..f3f46d49 100644
+index 7ac17cea72..f3f46d495c 100644
 --- a/python/sglang/multimodal_gen/runtime/layers/linear.py
 +++ b/python/sglang/multimodal_gen/runtime/layers/linear.py
 @@ -40,7 +40,10 @@ from sglang.multimodal_gen.runtime.models.parameter import (
@@ -2453,10 +2498,18 @@ index 7ac17cea..f3f46d49 100644
          if x.dtype == weight.dtype and (bias is None or bias.dtype == x.dtype):
              return F.linear(x, weight, bias)
 diff --git a/python/sglang/multimodal_gen/runtime/layers/quantization/fp8.py b/python/sglang/multimodal_gen/runtime/layers/quantization/fp8.py
-index 8a20c3d4..4b3a6178 100644
+index 8a20c3d4f1..fdb0eec156 100644
 --- a/python/sglang/multimodal_gen/runtime/layers/quantization/fp8.py
 +++ b/python/sglang/multimodal_gen/runtime/layers/quantization/fp8.py
-@@ -46,7 +46,10 @@ from sglang.multimodal_gen.runtime.models.parameter import (
+@@ -1,5 +1,7 @@
+ from __future__ import annotations
+ 
++import os
++
+ import logging
+ from typing import TYPE_CHECKING, List, Optional, Union
+ 
+@@ -46,7 +48,10 @@ from sglang.multimodal_gen.runtime.models.parameter import (
      PerTensorScaleParameter,
  )
  from sglang.multimodal_gen.runtime.platforms import current_platform
@@ -2468,7 +2521,7 @@ index 8a20c3d4..4b3a6178 100644
  from sglang.multimodal_gen.runtime.utils.common import (
      cpu_has_amx_support,
      get_bool_env_var,
-@@ -99,6 +102,14 @@ def online_fp8_takes_prequant(method: Fp8LinearMethod, layer: Module) -> bool:
+@@ -99,6 +104,14 @@ def online_fp8_takes_prequant(method: Fp8LinearMethod, layer: Module) -> bool:
      """Whether ``layer`` runs dynamic per-token x per-channel FP8 GEMM so a
      prequantized ``(fp8, scale[, output_dtype])`` tuple can be handed into
      ``Fp8LinearMethod.apply`` instead of re-quantizing activations."""
@@ -2483,10 +2536,95 @@ index 8a20c3d4..4b3a6178 100644
      return (
          _is_cuda
          and method.cutlass_fp8_supported
-@@ -111,6 +122,89 @@ def online_fp8_takes_prequant(method: Fp8LinearMethod, layer: Module) -> bool:
+@@ -111,6 +124,184 @@ def online_fp8_takes_prequant(method: Fp8LinearMethod, layer: Module) -> bool:
      )
  
  
++_GFX950_FLY8W_FN = None
++_GFX950_FLY8W_CHECKED = False
++
++
++def _get_gfx950_fly8w_fn():
++    global _GFX950_FLY8W_FN, _GFX950_FLY8W_CHECKED
++    if not _GFX950_FLY8W_CHECKED:
++        _GFX950_FLY8W_CHECKED = True
++        if USE_AITER_GFX95 and os.getenv("SGLANG_ROCM_FLYDSL_FP8_GEMM", "1") != "0":
++            try:
++                from aiter.ops.flydsl.gemm_a8w8_bpreshuffle_8wave import (
++                    flydsl_8wave_gemm_a8,
++                )
++
++                _GFX950_FLY8W_FN = flydsl_8wave_gemm_a8
++            except Exception:
++                _GFX950_FLY8W_FN = None
++    return _GFX950_FLY8W_FN
++
++
++def _gfx950_fly8w_eligible(M: int, N: int, K: int, out_dtype: torch.dtype) -> bool:
++    return (
++        out_dtype == torch.bfloat16
++        and M >= 128
++        and K >= 256
++        and K % 128 == 0
++        and N % 256 == 0
++        and M * N * 2 < (1 << 31)
++    )
++
++
++def _gfx950_fly8w_gemm(
++    qx_2d: torch.Tensor,
++    sx_2d: torch.Tensor,
++    qw_shuf: torch.Tensor,
++    sw_1d: torch.Tensor,
++    out_dtype: torch.dtype,
++    out: Optional[torch.Tensor] = None,
++) -> Optional[torch.Tensor]:
++    fn = _get_gfx950_fly8w_fn()
++    if fn is None or qx_2d.device.type != "cuda":
++        return None
++    M, K = qx_2d.shape
++    N = qw_shuf.shape[0]
++    if not _gfx950_fly8w_eligible(M, N, K, out_dtype):
++        return None
++    if out is None:
++        out = torch.empty((M, N), dtype=out_dtype, device=qx_2d.device)
++    wpe = 2 if (N >= 13824 or (M >= 16384 and K <= 5120)) else 1
++    return fn(qx_2d, qw_shuf, sx_2d, sw_1d, out, 256, 256, waves_per_eu=wpe, xcd_swizzle=8)
++
++
++def _get_gfx950_fly8w_cache(layer: Module) -> Optional[tuple[torch.Tensor, torch.Tensor]]:
++    cache = getattr(layer, "_gfx950_fly8w_cache", False)
++    if cache is not False:
++        return cache
++    fn = _get_gfx950_fly8w_fn()
++    w = getattr(layer, "weight", None)
++    ws = getattr(layer, "weight_scale", None)
++    if (
++        fn is None
++        or w is None
++        or ws is None
++        or w.dtype != torch.float8_e4m3fn
++        or w.device.type != "cuda"
++        or w.ndim != 2
++    ):
++        layer._gfx950_fly8w_cache = None
++        return None
++    K, N = w.shape
++    if K < 256 or K % 128 != 0 or N % 256 != 0:
++        layer._gfx950_fly8w_cache = None
++        return None
++    try:
++        from aiter.ops.shuffle import shuffle_weight
++
++        qw_nk = w.data.t().contiguous()
++        qw_shuf = shuffle_weight(qw_nk, layout=(16, 16))
++        sw_1d = ws.data.reshape(-1).contiguous()
++        layer._gfx950_fly8w_cache = (qw_shuf, sw_1d)
++    except Exception:
++        layer._gfx950_fly8w_cache = None
++    return layer._gfx950_fly8w_cache
++
++
 +def _apply_gfx950_ptpc_fp8_prequant(
 +    *,
 +    qinput: torch.Tensor,
@@ -2495,6 +2633,7 @@ index 8a20c3d4..4b3a6178 100644
 +    weight: torch.Tensor,
 +    weight_scale: torch.Tensor,
 +    bias: Optional[torch.Tensor],
++    fly8w_cache: Optional[tuple[torch.Tensor, torch.Tensor]] = None,
 +) -> torch.Tensor:
 +    """Rowwise per-token x per-channel FP8 GEMM on AMD gfx950 via torch._scaled_mm.
 +
@@ -2518,6 +2657,10 @@ index 8a20c3d4..4b3a6178 100644
 +        w_deq = (weight.t().float() * weight_scale.t()).to(out_dtype)
 +        b_in = bias.to(out_dtype) if (bias is not None and bias.dtype != out_dtype) else bias
 +        return F.linear(x_deq, w_deq, b_in).view(*orig_lead, N)
++    if bias is None and fly8w_cache is not None:
++        fly_out = _gfx950_fly8w_gemm(q2d, s2d, fly8w_cache[0], fly8w_cache[1], out_dtype)
++        if fly_out is not None:
++            return fly_out.view(*orig_lead, N)
 +    b_in = None
 +    if bias is not None:
 +        b_in = bias.to(out_dtype) if bias.dtype != out_dtype else bias
@@ -2538,6 +2681,7 @@ index 8a20c3d4..4b3a6178 100644
 +    weight: torch.Tensor,
 +    weight_scale: torch.Tensor,
 +    bias: Optional[torch.Tensor],
++    fly8w_cache: Optional[tuple[torch.Tensor, torch.Tensor]] = None,
 +) -> torch.Tensor:
 +    """Dynamic per-token FP8 quant (aiter.per_token_quant_hip) + rowwise _scaled_mm."""
 +    import aiter
@@ -2556,6 +2700,10 @@ index 8a20c3d4..4b3a6178 100644
 +        b_in = bias.to(out_dtype) if (bias is not None and bias.dtype != out_dtype) else bias
 +        return F.linear(x_2d, w_deq, b_in).view(*orig_lead, N)
 +    qx, x_scale = aiter.per_token_quant_hip(x_2d, quant_dtype=torch.float8_e4m3fn)
++    if bias is None and fly8w_cache is not None:
++        fly_out = _gfx950_fly8w_gemm(qx, x_scale, fly8w_cache[0], fly8w_cache[1], out_dtype)
++        if fly_out is not None:
++            return fly_out.view(*orig_lead, N)
 +    b_in = None
 +    if bias is not None:
 +        b_in = bias.to(out_dtype) if bias.dtype != out_dtype else bias
@@ -2573,7 +2721,7 @@ index 8a20c3d4..4b3a6178 100644
  def _apply_gfx1250_triton_fp8(
      *,
      x: torch.Tensor,
-@@ -277,6 +371,15 @@ class Fp8LinearMethod(LinearMethodBase):
+@@ -277,6 +468,15 @@ class Fp8LinearMethod(LinearMethodBase):
              and not self.quant_config.is_checkpoint_fp8_serialized
              and is_gfx1250_supported()
          )
@@ -2589,7 +2737,7 @@ index 8a20c3d4..4b3a6178 100644
  
          self.w8a8_block_fp8_linear = dispatch_w8a8_block_fp8_linear()
  
-@@ -472,7 +575,15 @@ class Fp8LinearMethod(LinearMethodBase):
+@@ -472,7 +672,15 @@ class Fp8LinearMethod(LinearMethodBase):
  
              # If checkpoint not serialized fp8, quantize the weights.
              if not self.quant_config.is_checkpoint_fp8_serialized:
@@ -2606,7 +2754,7 @@ index 8a20c3d4..4b3a6178 100644
                      # The gfx1250 tile dequantizes with one scale per output
                      # channel; a per-tensor scale would lose the per-channel
                      # range that keeps a BF16 checkpoint usable at FP8.
-@@ -593,6 +704,15 @@ class Fp8LinearMethod(LinearMethodBase):
+@@ -593,6 +801,16 @@ class Fp8LinearMethod(LinearMethodBase):
                  )
              if not qinput.is_contiguous():
                  qinput = qinput.contiguous()
@@ -2618,24 +2766,29 @@ index 8a20c3d4..4b3a6178 100644
 +                    weight=layer.weight,
 +                    weight_scale=layer.weight_scale,
 +                    bias=bias,
++                    fly8w_cache=_get_gfx950_fly8w_cache(layer) if bias is None else None,
 +                )
              return apply_fp8_linear(
                  input=qinput,
                  weight=layer.weight,
-@@ -611,6 +731,11 @@ class Fp8LinearMethod(LinearMethodBase):
+@@ -611,6 +829,15 @@ class Fp8LinearMethod(LinearMethodBase):
          if not isinstance(x, tuple) and not x.is_contiguous():
              x = x.contiguous()
  
 +        if self.use_gfx950_ptpc_fp8:
 +            return _apply_gfx950_ptpc_fp8(
-+                x=x, weight=layer.weight, weight_scale=layer.weight_scale, bias=bias
++                x=x,
++                weight=layer.weight,
++                weight_scale=layer.weight_scale,
++                bias=bias,
++                fly8w_cache=_get_gfx950_fly8w_cache(layer) if bias is None else None,
 +            )
 +
          if self.use_gfx1250_triton_fp8:
              output = _apply_gfx1250_triton_fp8(
                  x=x, weight=layer.weight, weight_scale=layer.weight_scale, bias=bias
 diff --git a/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py b/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py
-index e85436ac..8ed28dc0 100644
+index e85436ac8b..5555289f73 100644
 --- a/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py
 +++ b/python/sglang/multimodal_gen/runtime/models/dits/minimax_h3.py
 @@ -64,6 +64,9 @@ from sglang.kernels.ops.quantization.mxfp8_swizzled_triton import (
@@ -2673,7 +2826,7 @@ index e85436ac..8ed28dc0 100644
          # attention initializes on the first real QKV tensors, after the
          # component-loading context has ended; retain the transformer-scoped
          # selection so a component override is not silently lost at runtime
-@@ -2139,6 +2146,476 @@ class MiniMaxH3Attention(nn.Module):
+@@ -2139,6 +2146,496 @@ class MiniMaxH3Attention(nn.Module):
          out, _ = self.out_proj(out)
          return out
  
@@ -2821,6 +2974,25 @@ index e85436ac..8ed28dc0 100644
 +                .contiguous()
 +                .t()
 +            )
++            fly8w = {}
++            try:
++                from aiter.ops.shuffle import shuffle_weight
++                from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                    _get_gfx950_fly8w_fn,
++                )
++
++                if _get_gfx950_fly8w_fn() is not None:
++                    fly8w = {
++                        "w_g0_shuf": shuffle_weight(w_g0.t().contiguous(), layout=(16, 16)),
++                        "s_g0_1d": s_g0.reshape(-1).contiguous(),
++                        "w_rest_shuf": shuffle_weight(w_rest.t().contiguous(), layout=(16, 16)),
++                        "s_rest_1d": s_rest.reshape(-1).contiguous(),
++                        "w_of_shuf": shuffle_weight(w_of.t().contiguous(), layout=(16, 16)),
++                        "w_ol_shuf": shuffle_weight(w_ol.t().contiguous(), layout=(16, 16)),
++                        "s_out_1d": out_s.reshape(-1).contiguous(),
++                    }
++            except Exception:
++                fly8w = {}
 +            entry = {
 +                "kind": "fp8",
 +                "g0": g0,
@@ -2834,6 +3006,7 @@ index e85436ac..8ed28dc0 100644
 +                "w_of": w_of,
 +                "w_ol": w_ol,
 +                "s_out": out_s,
++                **fly8w,
 +            }
 +            self._rocm_fused_mha_weights[key] = entry
 +            return entry
@@ -2930,6 +3103,16 @@ index e85436ac..8ed28dc0 100644
 +        # For FP8, quantize x ONCE and share (qx, sx) across qkv_0 and qkv_rest!
 +        if kind == "fp8":
 +            import aiter
++            from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                _gfx950_fly8w_gemm,
++            )
++
++            def _fp8_mm(qa, sa, w_kn, sb, w_shuf=None, sb_1d=None):
++                if w_shuf is not None:
++                    res = _gfx950_fly8w_gemm(qa, sa, w_shuf, sb_1d, out_dtype)
++                    if res is not None:
++                        return res
++                return torch._scaled_mm(qa, w_kn, scale_a=sa, scale_b=sb, out_dtype=out_dtype)
 +
 +            if x_prequant is not None:
 +                qx, sx = x_prequant[0], x_prequant[1]
@@ -2943,12 +3126,9 @@ index e85436ac..8ed28dc0 100644
 +
 +        def produce_g0(qs0, ks0, vs0, own_q0, own_k0, own_v0):
 +            if kind == "fp8":
-+                qkv0 = torch._scaled_mm(
-+                    qx,
-+                    entry["w_g0"],
-+                    scale_a=sx,
-+                    scale_b=entry["s_g0"],
-+                    out_dtype=out_dtype,
++                qkv0 = _fp8_mm(
++                    qx, sx, entry["w_g0"], entry["s_g0"],
++                    entry.get("w_g0_shuf"), entry.get("s_g0_1d"),
 +                )
 +            elif entry["use_asm_g0"]:
 +                qkv0 = _aiter_preshuffled_linear(x_in_bf16, entry["w_g0"], None)
@@ -2987,12 +3167,9 @@ index e85436ac..8ed28dc0 100644
 +
 +        def produce_rest():
 +            if kind == "fp8":
-+                qkvr = torch._scaled_mm(
-+                    qx,
-+                    entry["w_rest"],
-+                    scale_a=sx,
-+                    scale_b=entry["s_rest"],
-+                    out_dtype=out_dtype,
++                qkvr = _fp8_mm(
++                    qx, sx, entry["w_rest"], entry["s_rest"],
++                    entry.get("w_rest_shuf"), entry.get("s_rest_1d"),
 +                )
 +            elif entry["use_asm_rest"]:
 +                qkvr = _aiter_preshuffled_linear(x_in_bf16, entry["w_rest"], None)
@@ -3054,12 +3231,9 @@ index e85436ac..8ed28dc0 100644
 +                qf, sf = aiter.per_token_quant_hip(
 +                    buf_first, quant_dtype=torch.float8_e4m3fn
 +                )
-+                return torch._scaled_mm(
-+                    qf,
-+                    entry["w_of"],
-+                    scale_a=sf,
-+                    scale_b=entry["s_out"],
-+                    out_dtype=out_dtype,
++                return _fp8_mm(
++                    qf, sf, entry["w_of"], entry["s_out"],
++                    entry.get("w_of_shuf"), entry.get("s_out_1d"),
 +                )
 +            return torch.nn.functional.linear(buf_first, entry["w_of"])
 +
@@ -3070,12 +3244,9 @@ index e85436ac..8ed28dc0 100644
 +                ql, sl = aiter.per_token_quant_hip(
 +                    buf_last, quant_dtype=torch.float8_e4m3fn
 +                )
-+                part = torch._scaled_mm(
-+                    ql,
-+                    entry["w_ol"],
-+                    scale_a=sl,
-+                    scale_b=entry["s_out"],
-+                    out_dtype=out_dtype,
++                part = _fp8_mm(
++                    ql, sl, entry["w_ol"], entry["s_out"],
++                    entry.get("w_ol_shuf"), entry.get("s_out_1d"),
 +                )
 +                out.add_(part)
 +                return out
@@ -3083,11 +3254,13 @@ index e85436ac..8ed28dc0 100644
 +
 +        def sequential_attn():
 +            if kind == "fp8":
-+                qkv0_r = torch._scaled_mm(
-+                    qx, entry["w_g0"], scale_a=sx, scale_b=entry["s_g0"], out_dtype=out_dtype
++                qkv0_r = _fp8_mm(
++                    qx, sx, entry["w_g0"], entry["s_g0"],
++                    entry.get("w_g0_shuf"), entry.get("s_g0_1d"),
 +                )
-+                qkvr_r = torch._scaled_mm(
-+                    qx, entry["w_rest"], scale_a=sx, scale_b=entry["s_rest"], out_dtype=out_dtype
++                qkvr_r = _fp8_mm(
++                    qx, sx, entry["w_rest"], entry["s_rest"],
++                    entry.get("w_rest_shuf"), entry.get("s_rest_1d"),
 +                )
 +                hl = self.num_heads // world
 +                q0_r, k0_r, v0_r = [
@@ -3150,7 +3323,7 @@ index e85436ac..8ed28dc0 100644
      def forward(
          self,
          x: torch.Tensor,
-@@ -2176,6 +2653,21 @@ class MiniMaxH3Attention(nn.Module):
+@@ -2176,6 +2673,21 @@ class MiniMaxH3Attention(nn.Module):
                  cu_seqlens_host=cu_seqlens_host,
              )
  
@@ -3172,7 +3345,7 @@ index e85436ac..8ed28dc0 100644
          total = x.shape[0]
          qkv, _ = self.qkv_proj(x if x_prequant is None else x_prequant)
          npu_out = self._forward_npu_triton_ulysses_attention(
-@@ -2495,6 +2987,18 @@ class MiniMaxH3MLP(nn.Module):
+@@ -2495,6 +3007,18 @@ class MiniMaxH3MLP(nn.Module):
              out, _ = self.fc2(activated)
              return out
          hidden, _ = self.fc1(x)
@@ -3191,7 +3364,7 @@ index e85436ac..8ed28dc0 100644
          if _accepts_mxfp8_input(self.fc2) and can_use_silu_mul_mxfp8(hidden):
              out, _ = self.fc2(silu_mul_mxfp8(hidden))
              return out
-@@ -2762,7 +3266,10 @@ class MiniMaxH3DiTBlock(nn.Module):
+@@ -2762,7 +3286,10 @@ class MiniMaxH3DiTBlock(nn.Module):
                      runs=combined_runs,
                  )
          elif pre_msa_hidden is not None:
@@ -3203,7 +3376,7 @@ index e85436ac..8ed28dc0 100644
          else:
              h = _modulate_rmsnorm_scale_shift(
                  x,
-@@ -2794,17 +3301,94 @@ class MiniMaxH3DiTBlock(nn.Module):
+@@ -2794,17 +3321,94 @@ class MiniMaxH3DiTBlock(nn.Module):
          if self._fuses_gate_norm2(
              residual, gate_msa, h, shift_mlp, scale_mlp, combined_indices
          ):
@@ -3308,7 +3481,7 @@ index e85436ac..8ed28dc0 100644
              return self._mlp_gated_residual(
                  residual, gate_mlp, h, combined_indices, peer
              )
-@@ -3980,6 +4564,24 @@ class MiniMaxH3DiTModel(SpectrumMixin, BaseDiT, LayerwiseOffloadableModuleMixin)
+@@ -3980,6 +4584,24 @@ class MiniMaxH3DiTModel(SpectrumMixin, BaseDiT, LayerwiseOffloadableModuleMixin)
              )
          if self.adaln_cache is not None:
              self.adaln_cache.load(self.video_patch_proj.weight.device)
@@ -3333,7 +3506,7 @@ index e85436ac..8ed28dc0 100644
  
      def _time_embedding(self, timesteps: torch.Tensor) -> torch.Tensor:
          if self.adaln_t_table is None:
-@@ -4558,12 +5160,23 @@ class MiniMaxH3DiTModel(SpectrumMixin, BaseDiT, LayerwiseOffloadableModuleMixin)
+@@ -4558,12 +5180,23 @@ class MiniMaxH3DiTModel(SpectrumMixin, BaseDiT, LayerwiseOffloadableModuleMixin)
              # else, including the final layer, is row-local. Only the narrow
              # video/audio logits are gathered after the final layer.
              fuse_cross_block_norm1 = (
@@ -3362,7 +3535,7 @@ index e85436ac..8ed28dc0 100644
                  and all(
                      isinstance(b, MiniMaxH3DiTBlock)
 diff --git a/python/sglang/multimodal_gen/runtime/models/dits/wanvideo.py b/python/sglang/multimodal_gen/runtime/models/dits/wanvideo.py
-index 076cbf7c..fd09b165 100755
+index 076cbf7c3c..8bfc936536 100755
 --- a/python/sglang/multimodal_gen/runtime/models/dits/wanvideo.py
 +++ b/python/sglang/multimodal_gen/runtime/models/dits/wanvideo.py
 @@ -96,6 +96,20 @@ from sglang.srt.utils import is_device_stream_capturing
@@ -3386,13 +3559,83 @@ index 076cbf7c..fd09b165 100755
  
  if _is_cuda:
      from sglang.kernels.ops.diffusion import (
-@@ -150,11 +164,32 @@ class _WanGELUMLP(MLP):
+@@ -150,18 +164,109 @@ class _WanGELUMLP(MLP):
          if self.fuse_bias_gelu_tanh:
              NVFP4_BIAS_GELU.mark(self)
  
 -    def forward(self, x: torch.Tensor) -> torch.Tensor:
 -        if FUSED_LINEAR_GELU.is_enabled(self) and can_use_linear_gelu(self.fc_in, x):
-+    def forward(self, x: torch.Tensor | tuple) -> torch.Tensor:
++    def forward(
++        self,
++        x: torch.Tensor | tuple,
++        *,
++        defer_out_bias: bool = False,
++    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor | None]:
++        if (
++            current_platform.is_rocm()
++            and type(self.fc_in) is ColumnParallelLinear
++            and type(self.fc_out) is RowParallelLinear
++            and self.fc_in.tp_size == 1
++            and self.fc_out.tp_size == 1
++            and not self.fc_in.skip_bias_add
++            and not self.fc_out.skip_bias_add
++            and getattr(
++                getattr(self.fc_in, "quant_method", None),
++                "use_gfx950_ptpc_fp8",
++                False,
++            )
++            and getattr(
++                getattr(self.fc_out, "quant_method", None),
++                "use_gfx950_ptpc_fp8",
++                False,
++            )
++        ):
++            from sglang.kernels.ops.diffusion.quant.fused_act_fp8_triton import (
++                gelu_tanh_per_token_fp8,
++            )
++            from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                _get_gfx950_fly8w_cache,
++                _gfx950_fly8w_gemm,
++            )
++
++            in_cache = _get_gfx950_fly8w_cache(self.fc_in)
++            if in_cache is not None:
++                if isinstance(x, tuple):
++                    qx, sx, out_dtype = x
++                    orig_shape = qx.shape
++                    qx2d = qx.reshape(-1, orig_shape[-1])
++                else:
++                    orig_shape = x.shape
++                    out_dtype = x.dtype
++                    import aiter
++
++                    qx2d, sx = aiter.per_token_quant_hip(
++                        x.reshape(-1, orig_shape[-1]).contiguous(),
++                        quant_dtype=torch.float8_e4m3fn,
++                    )
++                h = _gfx950_fly8w_gemm(qx2d, sx, in_cache[0], in_cache[1], out_dtype)
++                if h is not None:
++                    q_act, s_act, act_dtype = gelu_tanh_per_token_fp8(
++                        h.view(*orig_shape[:-1], h.shape[-1]),
++                        bias=self.fc_in.bias,
++                    )
++                    if defer_out_bias and self.fc_out.bias is not None:
++                        out_cache = _get_gfx950_fly8w_cache(self.fc_out)
++                        if out_cache is not None:
++                            y = _gfx950_fly8w_gemm(
++                                q_act.reshape(-1, q_act.shape[-1]),
++                                s_act,
++                                out_cache[0],
++                                out_cache[1],
++                                act_dtype,
++                            )
++                            if y is not None:
++                                return (
++                                    y.view(*orig_shape[:-1], y.shape[-1]),
++                                    self.fc_out.bias,
++                                )
++                    y, _ = self.fc_out((q_act, s_act, act_dtype))
++                    return (y, None) if defer_out_bias else y
 +        if (
 +            not isinstance(x, tuple)
 +            and FUSED_LINEAR_GELU.is_enabled(self)
@@ -3417,11 +3660,79 @@ index 076cbf7c..fd09b165 100755
 +                )
 +
 +                x, _ = self.fc_out(gelu_tanh_per_token_fp8(x))
-+                return x
++                return (x, None) if defer_out_bias else x
              x = self._apply_activation(
                  x,
                  bias,
-@@ -773,7 +808,10 @@ class WanTransformerBlock(nn.Module):
+                 use_fused_bias_gelu=NVFP4_BIAS_GELU.is_enabled(self),
+             )
+         x, _ = self.fc_out(x)
+-        return x
++        return (x, None) if defer_out_bias else x
+ 
+ 
+ class WanImageEmbedding(torch.nn.Module):
+@@ -306,7 +411,9 @@ class WanT2VCrossAttention(WanSelfAttention):
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs, is_cross_attention=True)
+ 
+-    def forward(self, x, context, context_lens, context_kv=None):
++    def forward(
++        self, x, context, context_lens, context_kv=None, *, defer_out_bias: bool = False
++    ):
+         r"""
+         Args:
+             x(Tensor): Shape [B, L1, C]
+@@ -328,8 +435,39 @@ class WanT2VCrossAttention(WanSelfAttention):
+ 
+         # output
+         x = x.flatten(2)
++        if (
++            defer_out_bias
++            and current_platform.is_rocm()
++            and type(self.to_out) is RowParallelLinear
++            and self.to_out.tp_size == 1
++            and not self.to_out.skip_bias_add
++            and self.to_out.bias is not None
++            and x.is_cuda
++            and x.dtype == torch.bfloat16
++            and getattr(
++                getattr(self.to_out, "quant_method", None),
++                "use_gfx950_ptpc_fp8",
++                False,
++            )
++        ):
++            import aiter
++            from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                _get_gfx950_fly8w_cache,
++                _gfx950_fly8w_gemm,
++            )
++
++            out_cache = _get_gfx950_fly8w_cache(self.to_out)
++            if out_cache is not None:
++                orig_shape = x.shape
++                qx2d, sx = aiter.per_token_quant_hip(
++                    x.reshape(-1, orig_shape[-1]).contiguous(),
++                    quant_dtype=torch.float8_e4m3fn,
++                )
++                y = _gfx950_fly8w_gemm(qx2d, sx, out_cache[0], out_cache[1], x.dtype)
++                if y is not None:
++                    return y.view(*orig_shape[:-1], y.shape[-1]), self.to_out.bias
+         x, _ = self.to_out(x)
+-        return x
++        return (x, None) if defer_out_bias else x
+ 
+     def project_context_kv(
+         self, context: torch.Tensor
+@@ -723,6 +861,7 @@ class WanTransformerBlock(nn.Module):
+         self._qkv_fusion_kind: str | None = None
+         # exchange-block addresses -> (q, k) destination tables of _attend_qk_filled
+         self._qk_tables: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
++        self._rocm_fused_mha_weights: dict[tuple, dict[str, Any]] = {}
+ 
+     @staticmethod
+     def _qkv_fusion_mode(
+@@ -773,7 +912,10 @@ class WanTransformerBlock(nn.Module):
              and not layer.quant_method.block_quant
              and not layer.quant_method.use_marlin
              and not layer.quant_method.use_gfx1250_triton_fp8
@@ -3433,7 +3744,7 @@ index 076cbf7c..fd09b165 100755
              and getattr(layer, "input_scale", None) is None
              and getattr(layer, "weight_scale", None) is not None
              and layer.weight.ndim == 2
-@@ -966,14 +1004,21 @@ class WanTransformerBlock(nn.Module):
+@@ -966,14 +1108,21 @@ class WanTransformerBlock(nn.Module):
                      and online_fp8_takes_prequant(layer.quant_method, layer)
                      for layer in layers
                  ):
@@ -3460,7 +3771,7 @@ index 076cbf7c..fd09b165 100755
                      prequant = (
                          qx.view(norm_hidden_states.shape),
                          sx,
-@@ -1005,13 +1050,45 @@ class WanTransformerBlock(nn.Module):
+@@ -1005,13 +1154,45 @@ class WanTransformerBlock(nn.Module):
          )
  
      def _project_qkv(
@@ -3508,7 +3819,7 @@ index 076cbf7c..fd09b165 100755
                  qkv = apply_unquantized_linear(norm_hidden_states, *fused)
                  return qkv.split(self.to_q.weight.shape[0], dim=-1)
              if not self._should_skip_fused_fp8_qkv(norm_hidden_states):
-@@ -1019,24 +1096,38 @@ class WanTransformerBlock(nn.Module):
+@@ -1019,24 +1200,38 @@ class WanTransformerBlock(nn.Module):
                  if fused_q is not None:
                      kind, weight, weight_scale, bias = fused_q
                      if kind == "fp8":
@@ -3560,15 +3871,508 @@ index 076cbf7c..fd09b165 100755
                          return qkv.split(self.to_q.weight.shape[1], dim=-1)
                      if kind == "mxfp8":
                          from sglang.kernels.ops.quantization.mxfp8_swizzled_triton import (
-@@ -1336,11 +1427,34 @@ class WanTransformerBlock(nn.Module):
+@@ -1318,6 +1513,481 @@ class WanTransformerBlock(nn.Module):
+         )
+         return query, key, value, roped
+ 
++    def prepare_rocm_fused_mha_weights(
++        self, world: int, group_sizes: tuple[int, ...]
++    ) -> dict[str, Any] | None:
++        """Prepare split QK / V0 / V_rest / Out_first / Out_last weights for
++        3-group zero-exposed-SDMA MHA overlap on gfx950 (BF16 and Online FP8)."""
++        if (
++            not _is_rocm
++            or get_tp_world_size() != 1
++            or self.tp_rmsnorm
++            or self.use_offline_qk_rotation
++            or self.qk_norm != "rms_norm_across_heads"
++            or len(group_sizes) != 3
++            or self.num_attention_heads % world != 0
++            or type(self.to_q) is not ColumnParallelLinear
++            or type(self.to_k) is not ColumnParallelLinear
++            or type(self.to_v) is not ColumnParallelLinear
++            or type(self.to_out) is not RowParallelLinear
++            or self.to_q.bias is None
++            or self.to_k.bias is None
++            or self.to_v.bias is None
++            or self.to_out.bias is None
++            or self.to_q.skip_bias_add
++            or self.to_k.skip_bias_add
++            or self.to_v.skip_bias_add
++            or self.to_out.skip_bias_add
++        ):
++            return None
++        q_w = self.to_q.weight
++        k_w = self.to_k.weight
++        v_w = self.to_v.weight
++        out_w = self.to_out.weight
++        if q_w.device.type != "cuda":
++            return None
++        key = (world, group_sizes, q_w.device)
++        cached = self._rocm_fused_mha_weights.get(key)
++        if cached is not None:
++            return cached
++
++        hl = self.num_attention_heads // world
++        if sum(group_sizes) != hl:
++            return None
++        g0, g1, g2 = group_sizes[0], group_sizes[1], group_sizes[2]
++        h_rest = g1 + g2
++        h_first = g0 + g1
++        D = self.dim_head
++
++        b_q = self.to_q.bias.data.contiguous()
++        b_k = self.to_k.bias.data.contiguous()
++        vb_3d = self.to_v.bias.data.view(world, hl, D)
++        b_v0 = vb_3d[:, :g0, :].reshape(world * g0 * D).contiguous()
++        b_vr = vb_3d[:, g0:, :].reshape(world * h_rest * D).contiguous()
++        b_out = self.to_out.bias.data.contiguous()
++
++        # Case 1: Unquantized BF16
++        if (
++            isinstance(self.to_q.quant_method, UnquantizedLinearMethod)
++            and isinstance(self.to_k.quant_method, UnquantizedLinearMethod)
++            and isinstance(self.to_v.quant_method, UnquantizedLinearMethod)
++            and isinstance(self.to_out.quant_method, UnquantizedLinearMethod)
++            and q_w.dtype == torch.bfloat16
++            and k_w.dtype == torch.bfloat16
++            and v_w.dtype == torch.bfloat16
++            and out_w.dtype == torch.bfloat16
++            and not getattr(q_w, "aiter_preshuffled", False)
++            and not getattr(out_w, "aiter_preshuffled", False)
++        ):
++            K_in = q_w.shape[1]
++            N_out = out_w.shape[0]
++            w_qk = torch.cat((q_w.data, k_w.data), dim=0).contiguous()
++            v_4d = v_w.data.view(world, hl, D, K_in)
++            w_v0 = v_4d[:, :g0, :, :].reshape(world * g0 * D, K_in).contiguous()
++            w_vr = v_4d[:, g0:, :, :].reshape(world * h_rest * D, K_in).contiguous()
++            out_4d = out_w.data.view(N_out, world, hl, D)
++            w_of = out_4d[:, :, :h_first, :].reshape(N_out, world * h_first * D).contiguous()
++            w_ol = out_4d[:, :, h_first:, :].reshape(N_out, world * g2 * D).contiguous()
++
++            use_asm_qk = False
++            use_asm_vr = False
++            try:
++                from aiter.ops.shuffle import shuffle_weight
++                from sglang.multimodal_gen.runtime.platforms.aiter import (
++                    USE_AITER_GFX95,
++                )
++
++                if USE_AITER_GFX95 and K_in % 64 == 0:
++                    if w_qk.shape[0] % 256 == 0:
++                        w_qk = shuffle_weight(w_qk, layout=(16, 16))
++                        use_asm_qk = True
++                    if w_vr.shape[0] % 256 == 0 and w_vr.shape[0] >= 4096:
++                        w_vr = shuffle_weight(w_vr, layout=(16, 16))
++                        use_asm_vr = True
++            except Exception:
++                pass
++
++            entry = {
++                "kind": "bf16",
++                "g0": g0,
++                "g1": g1,
++                "g2": g2,
++                "w_qk": w_qk,
++                "w_v0": w_v0,
++                "w_vr": w_vr,
++                "use_asm_qk": use_asm_qk,
++                "use_asm_vr": use_asm_vr,
++                "b_q": b_q,
++                "b_k": b_k,
++                "b_v0": b_v0,
++                "b_vr": b_vr,
++                "w_of": w_of,
++                "w_ol_t": w_ol.t(),
++                "b_out": b_out,
++            }
++            self._rocm_fused_mha_weights[key] = entry
++            return entry
++
++        # Case 2: Online FP8 (gfx950 per-token x per-channel + FlyDSL 8-wave)
++        if (
++            getattr(self.to_q.quant_method, "use_gfx950_ptpc_fp8", False)
++            and getattr(self.to_k.quant_method, "use_gfx950_ptpc_fp8", False)
++            and getattr(self.to_v.quant_method, "use_gfx950_ptpc_fp8", False)
++            and getattr(self.to_out.quant_method, "use_gfx950_ptpc_fp8", False)
++            and q_w.dtype == torch.float8_e4m3fn
++            and k_w.dtype == torch.float8_e4m3fn
++            and v_w.dtype == torch.float8_e4m3fn
++            and out_w.dtype == torch.float8_e4m3fn
++            and getattr(self.to_q, "weight_scale", None) is not None
++            and getattr(self.to_k, "weight_scale", None) is not None
++            and getattr(self.to_v, "weight_scale", None) is not None
++            and getattr(self.to_out, "weight_scale", None) is not None
++        ):
++            K_in = q_w.shape[0]
++            N_out = out_w.shape[1]
++            q_nk = q_w.data.t().contiguous()
++            k_nk = k_w.data.t().contiguous()
++            v_nk = v_w.data.t().contiguous().view(world, hl, D, K_in)
++            qs = self.to_q.weight_scale.data.reshape(-1)
++            ks = self.to_k.weight_scale.data.reshape(-1)
++            vs = self.to_v.weight_scale.data.reshape(world, hl, D)
++
++            w_qk_nk = torch.cat((q_nk, k_nk), dim=0).contiguous()
++            s_qk_1d = torch.cat((qs, ks), dim=0).contiguous()
++            w_v0_nk = v_nk[:, :g0, :, :].reshape(world * g0 * D, K_in).contiguous()
++            s_v0_1d = vs[:, :g0, :].reshape(-1).contiguous()
++            w_vr_nk = v_nk[:, g0:, :, :].reshape(world * h_rest * D, K_in).contiguous()
++            s_vr_1d = vs[:, g0:, :].reshape(-1).contiguous()
++
++            out_nk = out_w.data.t().contiguous().view(N_out, world, hl, D)
++            s_out_1d = self.to_out.weight_scale.data.reshape(-1).contiguous()
++            w_of_nk = out_nk[:, :, :h_first, :].reshape(N_out, world * h_first * D).contiguous()
++            w_ol_nk = out_nk[:, :, h_first:, :].reshape(N_out, world * g2 * D).contiguous()
++
++            fly8w: dict[str, Any] = {}
++            try:
++                from aiter.ops.shuffle import shuffle_weight
++                from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                    _get_gfx950_fly8w_fn,
++                )
++
++                if _get_gfx950_fly8w_fn() is not None:
++                    fly8w = {
++                        "w_qk_shuf": shuffle_weight(w_qk_nk, layout=(16, 16)),
++                        "w_v0_shuf": shuffle_weight(w_v0_nk, layout=(16, 16)),
++                        "w_vr_shuf": shuffle_weight(w_vr_nk, layout=(16, 16)),
++                        "w_of_shuf": shuffle_weight(w_of_nk, layout=(16, 16)),
++                        "w_ol_shuf": shuffle_weight(w_ol_nk, layout=(16, 16)),
++                    }
++            except Exception:
++                fly8w = {}
++
++            entry = {
++                "kind": "fp8",
++                "g0": g0,
++                "g1": g1,
++                "g2": g2,
++                "w_qk": w_qk_nk.t(),
++                "s_qk": s_qk_1d.view(1, -1),
++                "s_qk_1d": s_qk_1d,
++                "w_v0": w_v0_nk.t(),
++                "s_v0": s_v0_1d.view(1, -1),
++                "s_v0_1d": s_v0_1d,
++                "w_vr": w_vr_nk.t(),
++                "s_vr": s_vr_1d.view(1, -1),
++                "s_vr_1d": s_vr_1d,
++                "w_of": w_of_nk.t(),
++                "w_ol": w_ol_nk.t(),
++                "s_out": s_out_1d.view(1, -1),
++                "s_out_1d": s_out_1d,
++                "b_q": b_q,
++                "b_k": b_k,
++                "b_v0": b_v0,
++                "b_vr": b_vr,
++                "b_out": b_out,
++                **fly8w,
++            }
++            self._rocm_fused_mha_weights[key] = entry
++            return entry
++        return None
++
++    def _forward_rocm_fused_mha_sdma(
++        self,
++        norm_hidden_states: torch.Tensor | tuple,
++        freqs_cis: tuple[torch.Tensor, torch.Tensor],
++    ) -> tuple[torch.Tensor, torch.Tensor | None] | None:
++        """3-group zero-exposed-SDMA self-attention + output projection on gfx950."""
++        import os
++
++        if (
++            not _is_rocm
++            or not request_allows_lossless()
++            or os.getenv("SGLANG_ROCM_WAN_FUSED_MHA", "1") == "0"
++            or type(self.attn1) is not USPAttention
++            or self.attn1.backend is not AttentionBackendEnum.AITER
++            or self.attn1.skip_sequence_parallel
++            or get_tp_world_size() != 1
++            or self.tp_rmsnorm
++            or self.use_offline_qk_rotation
++            or self.qk_norm != "rms_norm_across_heads"
++            or not hasattr(self.norm_q, "weight")
++            or not hasattr(self.norm_k, "weight")
++            or getattr(self.norm_q, "cast_x_before_out_mul", False)
++            or getattr(self.norm_q, "variance_size_override", None) is not None
++            or getattr(self.norm_q, "variance_epsilon", None)
++            != getattr(self.norm_k, "variance_epsilon", None)
++            or torch.is_grad_enabled()
++            or torch.compiler.is_compiling()
++            or is_in_breakable_cuda_graph()
++            or getattr(self, "_rocm_fused_mha_unsupported", False)
++        ):
++            return None
++
++        from sglang.multimodal_gen import envs
++        from sglang.multimodal_gen.runtime.distributed.parallel_state import (
++            get_ring_parallel_world_size,
++            get_ulysses_parallel_rank,
++            get_ulysses_parallel_world_size,
++        )
++
++        if (
++            envs.SGLANG_DIFFUSION_FLASHINFER_ULYSSES
++            or envs.SGLANG_DIFFUSION_ULYSSES_PIPELINE_GROUPS in (0, 1)
++            or get_ring_parallel_world_size() != 1
++        ):
++            return None
++        world = get_ulysses_parallel_world_size()
++        if world <= 1 or self.num_attention_heads % world != 0:
++            return None
++
++        fwd_ctx = get_forward_context()
++        if fwd_ctx.attn_metadata is not None and getattr(
++            fwd_ctx.attn_metadata, "attn_mask", None
++        ) is not None:
++            return None
++        if fwd_ctx.forward_batch is not None and getattr(
++            fwd_ctx.forward_batch, "sp_pad_size", 0
++        ):
++            return None
++
++        if isinstance(norm_hidden_states, tuple):
++            x_probe = norm_hidden_states[0]
++            out_dtype = norm_hidden_states[2]
++        else:
++            x_probe = norm_hidden_states
++            out_dtype = x_probe.dtype
++        if x_probe.dim() != 3 or x_probe.shape[0] != 1 or not x_probe.is_cuda:
++            return None
++        s_local = x_probe.shape[1]
++        if out_dtype != torch.bfloat16:
++            return None
++
++        from sglang.multimodal_gen.runtime.distributed.device_communicators.sdma_a2a import (
++            SDMA_A2A,
++            sdma_a2a_ready,
++        )
++
++        ulysses_group = get_sp_group().ulysses_group
++        if not sdma_a2a_ready(ulysses_group, opt_in=True):
++            return None
++
++        plan = SDMA_A2A.resolve_fused_mha_plan(
++            s_local=s_local,
++            num_heads=self.num_attention_heads,
++            head_dim=self.dim_head,
++            groups=envs.SGLANG_DIFFUSION_ULYSSES_PIPELINE_GROUPS,
++            wan_2g=True,
++        )
++        if plan is None or plan.groups != 3:
++            return None
++
++        group_sizes = plan.part_group_sizes(0)
++        entry = self._rocm_fused_mha_weights.get((world, group_sizes, x_probe.device))
++        if entry is None:
++            entry = self.prepare_rocm_fused_mha_weights(world, group_sizes)
++        if entry is None:
++            self._rocm_fused_mha_unsupported = True
++            return None
++
++        cos, sin = freqs_cis
++        D = self.dim_head
++        if cos.shape[-1] != D // 2 or sin.shape[-1] != D // 2:
++            return None
++
++        from sglang.kernels.ops.diffusion.rope.rmsnorm_interleaved_rope_triton import (
++            pack_sdma_v_2g_with_bias,
++            pack_sdma_v_with_bias,
++            rmsnorm_interleaved_rope_pack_sdma_qk_3g,
++        )
++        from sglang.multimodal_gen.runtime.layers.linear import (
++            _aiter_preshuffled_linear,
++        )
++
++        rank = get_ulysses_parallel_rank()
++        impl = self.attn1.attn_impl
++        kind = entry["kind"]
++        g0, g1, g2 = entry["g0"], entry["g1"], entry["g2"]
++        hl = self.num_attention_heads // world
++        wq, wk = self.norm_q.weight, self.norm_k.weight
++        eps = self.norm_q.variance_epsilon
++        cos_c = cos.contiguous()
++        sin_c = sin.contiguous()
++        b_q, b_k = entry["b_q"], entry["b_k"]
++        b_v0, b_vr = entry["b_v0"], entry["b_vr"]
++        b_out = entry["b_out"]
++        dim = self.num_attention_heads * D
++
++        if kind == "fp8":
++            import aiter
++            from sglang.multimodal_gen.runtime.layers.quantization.fp8 import (
++                _gfx950_fly8w_gemm,
++            )
++
++            def _fp8_mm(qa, sa, w_kn, sb, w_shuf=None, sb_1d=None):
++                if w_shuf is not None:
++                    res = _gfx950_fly8w_gemm(qa, sa, w_shuf, sb_1d, out_dtype)
++                    if res is not None:
++                        return res
++                return torch._scaled_mm(
++                    qa, w_kn, scale_a=sa, scale_b=sb, out_dtype=out_dtype
++                )
++
++            if isinstance(norm_hidden_states, tuple):
++                qx = norm_hidden_states[0].reshape(s_local, -1)
++                sx = norm_hidden_states[1]
++            else:
++                x2d = norm_hidden_states.reshape(s_local, -1).contiguous()
++                qx, sx = aiter.per_token_quant_hip(x2d, quant_dtype=torch.float8_e4m3fn)
++            x_in_bf16 = None
++        else:
++            if isinstance(norm_hidden_states, tuple):
++                return None
++            qx = sx = None
++            x_in_bf16 = norm_hidden_states.reshape(s_local, -1).contiguous()
++
++        def _run_qk():
++            if kind == "fp8":
++                return _fp8_mm(
++                    qx, sx, entry["w_qk"], entry["s_qk"],
++                    entry.get("w_qk_shuf"), entry["s_qk_1d"],
++                )
++            if entry["use_asm_qk"]:
++                return _aiter_preshuffled_linear(x_in_bf16, entry["w_qk"], None)
++            return torch.nn.functional.linear(x_in_bf16, entry["w_qk"])
++
++        def _run_v0():
++            if kind == "fp8":
++                return _fp8_mm(
++                    qx, sx, entry["w_v0"], entry["s_v0"],
++                    entry.get("w_v0_shuf"), entry["s_v0_1d"],
++                )
++            return torch.nn.functional.linear(x_in_bf16, entry["w_v0"])
++
++        def _run_vr():
++            if kind == "fp8":
++                return _fp8_mm(
++                    qx, sx, entry["w_vr"], entry["s_vr"],
++                    entry.get("w_vr_shuf"), entry["s_vr_1d"],
++                )
++            if entry["use_asm_vr"]:
++                return _aiter_preshuffled_linear(x_in_bf16, entry["w_vr"], None)
++            return torch.nn.functional.linear(x_in_bf16, entry["w_vr"])
++
++        def produce_qk(qs0, ks0, oq0, ok0, qs1, ks1, oq1, ok1, qs2, ks2, oq2, ok2):
++            qk = _run_qk()
++            q_raw, k_raw = qk.split(dim, dim=-1)
++            rmsnorm_interleaved_rope_pack_sdma_qk_3g(
++                q_raw, k_raw, wq, wk, eps, cos_c, sin_c,
++                qs0, ks0, oq0, ok0, qs1, ks1, oq1, ok1, qs2, ks2, oq2, ok2,
++                world=world, rank=rank, g0=g0, g1=g1, hl=hl,
++                head_size=D, bias_q=b_q, bias_k=b_k,
++            )
++
++        def produce_v0(vs0, ov0):
++            v0 = _run_v0()
++            pack_sdma_v_with_bias(
++                v0, vs0, ov0, world=world, rank=rank, gh=g0, head_dim=D, bias_v=b_v0
++            )
++
++        def produce_v_rest(vs1, ov1, vs2, ov2):
++            vr = _run_vr()
++            pack_sdma_v_2g_with_bias(
++                vr, vs1, ov1, vs2, ov2,
++                world=world, rank=rank, g1=g1, g2=g2, head_dim=D, bias_v=b_vr,
++            )
++
++        def attend(q_g, k_g, v_g):
++            return impl.forward(
++                q_g.unsqueeze(0), k_g.unsqueeze(0), v_g.unsqueeze(0)
++            ).squeeze(0)
++
++        def project_first(buf_first):
++            if kind == "fp8":
++                qf, sf = aiter.per_token_quant_hip(
++                    buf_first, quant_dtype=torch.float8_e4m3fn
++                )
++                return _fp8_mm(
++                    qf, sf, entry["w_of"], entry["s_out"],
++                    entry.get("w_of_shuf"), entry["s_out_1d"],
++                )
++            return torch.nn.functional.linear(buf_first, entry["w_of"], b_out)
++
++        def project_last_add(buf_last, out):
++            if kind == "fp8":
++                ql, sl = aiter.per_token_quant_hip(
++                    buf_last, quant_dtype=torch.float8_e4m3fn
++                )
++                part = _fp8_mm(
++                    ql, sl, entry["w_ol"], entry["s_out"],
++                    entry.get("w_ol_shuf"), entry["s_out_1d"],
++                )
++                out.add_(part)
++                return out
++            return torch.addmm(out, buf_last, entry["w_ol_t"], beta=1.0, alpha=1.0)
++
++        def sequential_attn():
++            from sglang.multimodal_gen.runtime.distributed.communication_op import (
++                sequence_model_parallel_all_to_all_4D,
++            )
++
++            qk_r = _run_qk()
++            q_r, k_r = qk_r.split(dim, dim=-1)
++            q_r = (q_r.float() + b_q.float()).to(out_dtype).unsqueeze(0)
++            k_r = (k_r.float() + b_k.float()).to(out_dtype).unsqueeze(0)
++            q_r, k_r = rmsnorm_interleaved_rope_qk(
++                q=q_r, k=k_r, weight_q=wq, weight_k=wk, eps=eps,
++                cos=cos_c, sin=sin_c, head_size=D,
++            )
++            v0_r = (_run_v0().float() + b_v0.float()).to(out_dtype).view(s_local, world, g0, D)
++            vr_r = (_run_vr().float() + b_vr.float()).to(out_dtype).view(s_local, world, g1 + g2, D)
++            v_r = torch.cat((v0_r, vr_r), dim=2).reshape(1, s_local, self.num_attention_heads, D).contiguous()
++            q_all = sequence_model_parallel_all_to_all_4D(q_r, scatter_dim=2, gather_dim=1)
++            k_all = sequence_model_parallel_all_to_all_4D(k_r, scatter_dim=2, gather_dim=1)
++            v_all = sequence_model_parallel_all_to_all_4D(v_r, scatter_dim=2, gather_dim=1)
++            out_all = impl.forward(q_all, k_all, v_all)
++            out_seq = sequence_model_parallel_all_to_all_4D(out_all, scatter_dim=1, gather_dim=2)
++            return out_seq.squeeze(0)
++
++        out_2d = SDMA_A2A.fused_mha_attention_3g_wan(
++            s_local=s_local,
++            num_heads=self.num_attention_heads,
++            head_dim=D,
++            dtype=out_dtype,
++            device=x_probe.device,
++            groups=envs.SGLANG_DIFFUSION_ULYSSES_PIPELINE_GROUPS,
++            produce_qk=produce_qk,
++            produce_v0=produce_v0,
++            produce_v_rest=produce_v_rest,
++            attend=attend,
++            project_first=project_first,
++            project_last_add=project_last_add,
++            sequential_attn=sequential_attn,
++            signature=("wan3g", kind, s_local, self.num_attention_heads, D),
++        )
++        if out_2d is None:
++            return None
++        return out_2d.unsqueeze(0), (b_out if kind == "fp8" else None)
++
+     def _cross_and_ffn(
+         self,
+         hidden_states: torch.Tensor,
+@@ -1330,46 +2000,141 @@ class WanTransformerBlock(nn.Module):
+         orig_dtype: torch.dtype,
+         defer_ffn_residual: bool = False,
+         text_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
+-    ) -> torch.Tensor | tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+-        attn_output, _ = self.to_out(attn_output)
+-        attn_output = attn_output.squeeze(1)
++        *,
++        attn_projected: bool = False,
++        attn_out_bias: torch.Tensor | None = None,
++    ) -> torch.Tensor | tuple[torch.Tensor, tuple]:
++        if not attn_projected:
++            attn_output, _ = self.to_out(attn_output)
++        if attn_output.dim() == 4:
++            attn_output = attn_output.squeeze(1)
          null_shift = null_scale = _get_zero_scalar(
              hidden_states.device, hidden_states.dtype
          )
 -        norm_hidden_states, hidden_states = self.self_attn_residual_norm(
 -            hidden_states, attn_output, gate_msa, null_shift, null_scale
--        )
--        norm_hidden_states = norm_hidden_states.to(orig_dtype)
--        hidden_states = hidden_states.to(orig_dtype)
 +        _sa_fp8 = None
 +        if (
 +            _is_rocm
@@ -3588,29 +4392,19 @@ index 076cbf7c..fd09b165 100755
 +                self.self_attn_residual_norm.eps,
 +                residual=hidden_states,
 +                gate=gate_msa,
++                x_bias=attn_out_bias,
 +            )
 +        if _sa_fp8 is not None:
 +            norm_hidden_states, hidden_states = _sa_fp8
 +        else:
++            if attn_out_bias is not None:
++                attn_output = attn_output + attn_out_bias
 +            norm_hidden_states, hidden_states = self.self_attn_residual_norm(
 +                hidden_states, attn_output, gate_msa, null_shift, null_scale
 +            )
 +            norm_hidden_states = norm_hidden_states.to(orig_dtype)
 +            hidden_states = hidden_states.to(orig_dtype)
-         if text_kv is None:
-             attn_output = self.attn2(
-                 norm_hidden_states, context=encoder_hidden_states, context_lens=None
-@@ -1352,11 +1466,34 @@ class WanTransformerBlock(nn.Module):
-                 context_lens=None,
-                 context_kv=text_kv,
-             )
--        norm_hidden_states, hidden_states = self.cross_attn_residual_norm(
--            hidden_states, attn_output, 1, c_shift_msa, c_scale_msa
--        )
--        norm_hidden_states = norm_hidden_states.to(orig_dtype)
--        hidden_states = hidden_states.to(orig_dtype)
-+        _ffn_fp8 = None
-+        if (
++        _use_ffn_fp8_norm = (
 +            _is_rocm
 +            and getattr(
 +                getattr(self.ffn.fc_in, "quant_method", None),
@@ -3618,7 +4412,44 @@ index 076cbf7c..fd09b165 100755
 +                False,
 +            )
 +            and self.cross_attn_residual_norm.norm_type == "layer"
-+        ):
+         )
+-        norm_hidden_states = norm_hidden_states.to(orig_dtype)
+-        hidden_states = hidden_states.to(orig_dtype)
++        _defer_ca_bias = _use_ffn_fp8_norm and type(self.attn2) is WanT2VCrossAttention
+         if text_kv is None:
+-            attn_output = self.attn2(
+-                norm_hidden_states, context=encoder_hidden_states, context_lens=None
++            if _defer_ca_bias:
++                attn_output, ca_bias = self.attn2(
++                    norm_hidden_states,
++                    context=encoder_hidden_states,
++                    context_lens=None,
++                    defer_out_bias=True,
++                )
++            else:
++                attn_output = self.attn2(
++                    norm_hidden_states, context=encoder_hidden_states, context_lens=None
++                )
++                ca_bias = None
++        else:
++            if _defer_ca_bias:
++                attn_output, ca_bias = self.attn2(
++                    norm_hidden_states,
++                    context=encoder_hidden_states,
++                    context_lens=None,
++                    context_kv=text_kv,
++                    defer_out_bias=True,
++                )
++            else:
++                attn_output = self.attn2(
++                    norm_hidden_states,
++                    context=encoder_hidden_states,
++                    context_lens=None,
++                    context_kv=text_kv,
++                )
++                ca_bias = None
++        _ffn_fp8 = None
++        if _use_ffn_fp8_norm:
 +            _ffn_fp8 = rocm_norm_scale_shift_fp8(
 +                attn_output,
 +                getattr(self.cross_attn_residual_norm.norm, "weight", None),
@@ -3628,19 +4459,39 @@ index 076cbf7c..fd09b165 100755
 +                self.cross_attn_residual_norm.eps,
 +                residual=hidden_states,
 +                gate=1,
-+            )
++                x_bias=ca_bias,
+             )
 +        if _ffn_fp8 is not None:
 +            norm_hidden_states, hidden_states = _ffn_fp8
-+        else:
+         else:
+-            attn_output = self.attn2(
+-                norm_hidden_states,
+-                context=encoder_hidden_states,
+-                context_lens=None,
+-                context_kv=text_kv,
++            if ca_bias is not None:
++                attn_output = attn_output + ca_bias
 +            norm_hidden_states, hidden_states = self.cross_attn_residual_norm(
 +                hidden_states, attn_output, 1, c_shift_msa, c_scale_msa
-+            )
+             )
+-        norm_hidden_states, hidden_states = self.cross_attn_residual_norm(
+-            hidden_states, attn_output, 1, c_shift_msa, c_scale_msa
+-        )
+-        norm_hidden_states = norm_hidden_states.to(orig_dtype)
+-        hidden_states = hidden_states.to(orig_dtype)
+-        ff_output = self.ffn(norm_hidden_states)
 +            norm_hidden_states = norm_hidden_states.to(orig_dtype)
 +            hidden_states = hidden_states.to(orig_dtype)
-         ff_output = self.ffn(norm_hidden_states)
          if defer_ffn_residual:
++            if _is_rocm and type(self.ffn) is _WanGELUMLP:
++                ff_output, ff_bias = self.ffn(norm_hidden_states, defer_out_bias=True)
++                if ff_bias is not None:
++                    return hidden_states, (ff_output, c_gate_msa, ff_bias)
++                return hidden_states, (ff_output, c_gate_msa)
++            ff_output = self.ffn(norm_hidden_states)
              return hidden_states, (ff_output, c_gate_msa)
-@@ -1364,12 +1501,23 @@ class WanTransformerBlock(nn.Module):
++        ff_output = self.ffn(norm_hidden_states)
+         return self.mlp_residual(ff_output, c_gate_msa, hidden_states).to(orig_dtype)
  
      @property
      def chains_ffn_residual(self) -> bool:
@@ -3668,7 +4519,7 @@ index 076cbf7c..fd09b165 100755
  
      def forward(
          self,
-@@ -1400,13 +1548,59 @@ class WanTransformerBlock(nn.Module):
+@@ -1400,12 +2165,86 @@ class WanTransformerBlock(nn.Module):
          assert shift_msa.dtype == torch.float32
  
          # 1. Self-attention
@@ -3703,9 +4554,14 @@ index 076cbf7c..fd09b165 100755
 +            else:
 +                norm_hidden_states = self.norm1(hidden_states, shift_msa, scale_msa)
          else:
-             ff_output, ff_gate = ffn_residual
+-            ff_output, ff_gate = ffn_residual
 -            norm_hidden_states, hidden_states = self.ffn_residual_norm1(
 -                hidden_states, ff_output, ff_gate, shift_msa, scale_msa
++            if len(ffn_residual) == 3:
++                ff_output, ff_gate, ff_bias = ffn_residual
++            else:
++                ff_output, ff_gate = ffn_residual
++                ff_bias = None
 +            _n1_fp8 = (
 +                rocm_norm_scale_shift_fp8(
 +                    ff_output,
@@ -3716,22 +4572,45 @@ index 076cbf7c..fd09b165 100755
 +                    self.ffn_residual_norm1.eps,
 +                    residual=hidden_states,
 +                    gate=ff_gate,
++                    x_bias=ff_bias,
 +                )
 +                if (_use_qkv_fp8_norm and self.ffn_residual_norm1.norm_type == "layer")
 +                else None
-             )
++            )
 +            if _n1_fp8 is not None:
 +                norm_hidden_states, hidden_states = _n1_fp8
 +            else:
++                if ff_bias is not None:
++                    ff_output = ff_output + ff_bias
 +                norm_hidden_states, hidden_states = self.ffn_residual_norm1(
 +                    hidden_states, ff_output, ff_gate, shift_msa, scale_msa
 +                )
 +                norm_hidden_states = norm_hidden_states.to(orig_dtype)
 +                hidden_states = hidden_states.to(orig_dtype)
++        fused_mha = (
++            self._forward_rocm_fused_mha_sdma(norm_hidden_states, freqs_cis)
++            if _is_rocm
++            else None
++        )
++        if fused_mha is not None:
++            attn_output, attn_out_bias = fused_mha
++            return self._cross_and_ffn(
++                hidden_states,
++                attn_output,
++                encoder_hidden_states,
++                gate_msa,
++                c_shift_msa,
++                c_scale_msa,
++                c_gate_msa,
++                orig_dtype,
++                defer_ffn_residual,
++                text_kv,
++                attn_projected=True,
++                attn_out_bias=attn_out_bias,
+             )
          query, key, value = self._project_qkv(norm_hidden_states)
          attn_output = self._attend_qk_filled(query, key, value, rope_cos_sin_cache)
-         if attn_output is None:
-@@ -1442,12 +1636,46 @@ class WanTransformerBlock(nn.Module):
+@@ -1442,12 +2281,46 @@ class WanTransformerBlock(nn.Module):
          *,
          complex_freqs: torch.Tensor | None = None,
      ) -> torch.Tensor:
@@ -3779,8 +4658,123 @@ index 076cbf7c..fd09b165 100755
          if roped:
              pass
          elif USE_AITER:
+@@ -1949,6 +2822,40 @@ class WanTransformer3DModel(CachableDiT, LayerwiseOffloadableModuleMixin):
+         logger.info(
+             "Fused q/k/v projection weights in %d/%d blocks", fused, len(self.blocks)
+         )
++        if _is_rocm:
++            try:
++                from sglang.multimodal_gen.runtime.distributed.parallel_state import (
++                    get_ring_parallel_world_size,
++                    get_ulysses_parallel_world_size,
++                )
++                from sglang.multimodal_gen.runtime.platforms.aiter import (
++                    USE_AITER_GFX95,
++                )
++
++                uws = get_ulysses_parallel_world_size()
++                if USE_AITER_GFX95 and uws > 1 and get_ring_parallel_world_size() == 1:
++                    n_heads = self.config.num_attention_heads
++                    if n_heads % uws == 0:
++                        hl = n_heads // uws
++                        import os as _os
++                        _q_attn = bool(_os.getenv("SGLANG_ROCM_MHA_V4_FP8_MODE", "").strip())
++                        gs_map = {(4, 10): (2, 6, 2) if _q_attn else (1, 8, 1), (2, 20): (4, 12, 4)}
++                        gs = gs_map.get((uws, hl))
++                        if gs is not None:
++                            prepped = sum(
++                                isinstance(b, WanTransformerBlock)
++                                and b.prepare_rocm_fused_mha_weights(uws, gs) is not None
++                                for b in self.blocks
++                            )
++                            if prepped:
++                                logger.info(
++                                    "Pre-warmed ROCm Wan 3-group fused-MHA weights (%s) in %d/%d blocks",
++                                    gs,
++                                    prepped,
++                                    len(self.blocks),
++                                )
++            except Exception as exc:
++                logger.debug("ROCm Wan fused-MHA pre-warm skipped: %s", exc)
+ 
+     def _make_block(
+         self,
+diff --git a/python/sglang/multimodal_gen/runtime/models/vaes/wanvae.py b/python/sglang/multimodal_gen/runtime/models/vaes/wanvae.py
+index 3669b01d6a..f40b272e16 100644
+--- a/python/sglang/multimodal_gen/runtime/models/vaes/wanvae.py
++++ b/python/sglang/multimodal_gen/runtime/models/vaes/wanvae.py
+@@ -65,12 +65,15 @@ from sglang.multimodal_gen.runtime.models.vaes.fast_path_gate import (
+ from sglang.multimodal_gen.runtime.models.vaes.resample import AvgDown3D
+ from sglang.multimodal_gen.runtime.models.vaes.resample import DupUp3D as DupUp3DBase
+ from sglang.multimodal_gen.runtime.platforms import current_platform
+-from sglang.srt.utils import is_gfx1250_supported
++from sglang.srt.utils import is_gfx95_supported, is_gfx1250_supported
+ 
+ if (
+     current_platform.is_cuda()
+     or current_platform.is_xpu()
+-    or (current_platform.is_rocm() and is_gfx1250_supported())
++    or (
++        current_platform.is_rocm()
++        and (is_gfx95_supported() or is_gfx1250_supported())
++    )
+ ):
+     try:
+         from sglang.kernels.ops.diffusion import (
+@@ -2219,26 +2222,40 @@ class AutoencoderKLWan(ParallelTiledVAE):
+                     with forward_context(
+                         feat_cache_arg=self._feat_map, feat_idx_arg=self._conv_idx
+                     ):
++                        _discard_out = (
++                            current_platform.is_rocm()
++                            and on_frames is not None
++                            and getattr(on_frames, "discard_returned_frames", False)
++                        )
+                         out_chunks = []
++                        last_chunk = None
+                         for i in range(iter_):
+                             feat_idx.set(0)
+                             first_chunk.set(i == 0)
+-                            out_chunks.append(self.decoder(x[:, :, i : i + 1, :, :]))
++                            chunk = self.decoder(x[:, :, i : i + 1, :, :])
+                             # with the causal cache these frames are final, and full
+                             # height even under spatial-parallel decode
+                             if on_frames is not None:
+-                                on_frames(self._output_frames(out_chunks[-1]))
+-                        out = (
+-                            torch.cat(out_chunks, 2)
+-                            if len(out_chunks) > 1
+-                            else out_chunks[0]
+-                        )
++                                on_frames(self._output_frames(chunk))
++                            if _discard_out:
++                                last_chunk = chunk
++                            else:
++                                out_chunks.append(chunk)
++                        if _discard_out:
++                            out = last_chunk[:0] if last_chunk is not None else x[:0]
++                        else:
++                            out = (
++                                torch.cat(out_chunks, 2)
++                                if len(out_chunks) > 1
++                                else out_chunks[0]
++                            )
+ 
+-                if self.config.patch_size is not None:
+-                    out = unpatchify(out, patch_size=self.config.patch_size)
++                if not _discard_out:
++                    if self.config.patch_size is not None:
++                        out = unpatchify(out, patch_size=self.config.patch_size)
+ 
+-                out = out.float()
+-                out.clamp_(min=-1.0, max=1.0)
++                    out = out.float()
++                    out.clamp_(min=-1.0, max=1.0)
+         else:
+             tile_latent_min_num_frames = (
+                 self.tile_sample_min_num_frames // self.temporal_compression_ratio
 diff --git a/python/sglang/multimodal_gen/runtime/pipelines_core/lora/pipeline.py b/python/sglang/multimodal_gen/runtime/pipelines_core/lora/pipeline.py
-index cd8777d1..28aa0e04 100644
+index cd8777d1f3..28aa0e0483 100644
 --- a/python/sglang/multimodal_gen/runtime/pipelines_core/lora/pipeline.py
 +++ b/python/sglang/multimodal_gen/runtime/pipelines_core/lora/pipeline.py
 @@ -64,7 +64,9 @@ from sglang.multimodal_gen.runtime.pipelines_core.lora.peft_adapter import (
@@ -3804,8 +4798,21 @@ index cd8777d1..28aa0e04 100644
  
          # Convert transformer
          converted_count = self.convert_module_lora_layers(
+diff --git a/python/sglang/multimodal_gen/runtime/pipelines_core/stages/encode_while_decoding.py b/python/sglang/multimodal_gen/runtime/pipelines_core/stages/encode_while_decoding.py
+index 38991af5ba..5ac4196cc6 100644
+--- a/python/sglang/multimodal_gen/runtime/pipelines_core/stages/encode_while_decoding.py
++++ b/python/sglang/multimodal_gen/runtime/pipelines_core/stages/encode_while_decoding.py
+@@ -112,6 +112,8 @@ class EncodeWhileDecoding:
+     ``audio`` may be a zero-argument callable (``CudaVideoEncoder.open``).
+     """
+ 
++    discard_returned_frames: bool = True
++
+     def __init__(
+         self,
+         save_file_path: str,
 diff --git a/python/sglang/multimodal_gen/runtime/pipelines_core/stages/model_specific_stages/minimax_h3/packed_sequence.py b/python/sglang/multimodal_gen/runtime/pipelines_core/stages/model_specific_stages/minimax_h3/packed_sequence.py
-index b618c3b1..604e1057 100644
+index b618c3b16a..604e10571c 100644
 --- a/python/sglang/multimodal_gen/runtime/pipelines_core/stages/model_specific_stages/minimax_h3/packed_sequence.py
 +++ b/python/sglang/multimodal_gen/runtime/pipelines_core/stages/model_specific_stages/minimax_h3/packed_sequence.py
 @@ -115,6 +115,27 @@ def _temporal_position_span(temporal_length: int) -> float:
@@ -3864,7 +4871,7 @@ index b618c3b1..604e1057 100644
      if seq_len < used:
          raise ValueError(f"seq_len {seq_len} < used rows {used}")
 diff --git a/python/sglang/multimodal_gen/runtime/platforms/rocm.py b/python/sglang/multimodal_gen/runtime/platforms/rocm.py
-index a73b1631..56f9b4e3 100644
+index a73b1631a6..56f9b4e34a 100644
 --- a/python/sglang/multimodal_gen/runtime/platforms/rocm.py
 +++ b/python/sglang/multimodal_gen/runtime/platforms/rocm.py
 @@ -308,7 +308,12 @@ class RocmPlatform(Platform):
@@ -3882,7 +4889,7 @@ index a73b1631..56f9b4e3 100644
                  from sglang.multimodal_gen.runtime.models.vaes.wan_vae_cuda_opt import (
                      maybe_optimize_qwen_image_vae,
 diff --git a/python/sglang/multimodal_gen/runtime/post_training/weights_updater.py b/python/sglang/multimodal_gen/runtime/post_training/weights_updater.py
-index c354e505..3e649756 100644
+index c354e5053b..3e64975660 100644
 --- a/python/sglang/multimodal_gen/runtime/post_training/weights_updater.py
 +++ b/python/sglang/multimodal_gen/runtime/post_training/weights_updater.py
 @@ -52,6 +52,8 @@ from sglang.multimodal_gen.runtime.cache.conditioning import (
@@ -3904,7 +4911,7 @@ index c354e505..3e649756 100644
              _update_with_module_loader(module, weights_iter, weights_path=weights_path)
              return
 diff --git a/python/sglang/multimodal_gen/runtime/postprocess/video/encoder.py b/python/sglang/multimodal_gen/runtime/postprocess/video/encoder.py
-index 1b8d0e0a..de750262 100644
+index 1b8d0e0aa5..de7502625e 100644
 --- a/python/sglang/multimodal_gen/runtime/postprocess/video/encoder.py
 +++ b/python/sglang/multimodal_gen/runtime/postprocess/video/encoder.py
 @@ -4,6 +4,7 @@
@@ -4025,7 +5032,7 @@ index 1b8d0e0a..de750262 100644
                  memoryview(array).cast("B") as staged,
              ):
 diff --git a/python/sglang/multimodal_gen/runtime/postprocess/video/ffmpeg.py b/python/sglang/multimodal_gen/runtime/postprocess/video/ffmpeg.py
-index f7f9b4a9..8f3bc477 100644
+index f7f9b4a98f..8f3bc4770b 100644
 --- a/python/sglang/multimodal_gen/runtime/postprocess/video/ffmpeg.py
 +++ b/python/sglang/multimodal_gen/runtime/postprocess/video/ffmpeg.py
 @@ -43,6 +43,7 @@ def cuda_video_ffmpeg_command(
@@ -4045,3 +5052,984 @@ index f7f9b4a9..8f3bc477 100644
          "-r",
          f"{fps:.02f}",
          "-i",
+diff --git a/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py
+new file mode 100644
+index 0000000000..25f91f1d37
+--- /dev/null
++++ b/python/sglang/kernels/ops/diffusion/layout/usp_relayout_triton.py
+@@ -0,0 +1,80 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Triton Ulysses output-head merge, ``[W, S, B, H, D] -> [B, S, W, H, D]``."""
++
++import torch
++import triton
++import triton.language as tl
++
++_SUPPORTED_DTYPES = (torch.float16, torch.bfloat16, torch.float32)
++
++
++@triton.jit(do_not_specialize=["seq_len", "batch", "out_row_stride"])
++def _usp_merge_heads_rows_kernel(
++    out_ptr,
++    x_ptr,
++    seq_len,
++    batch,
++    out_row_stride,
++    CHUNK: tl.constexpr,
++    WORLD: tl.constexpr,
++    BLOCK: tl.constexpr,
++):
++    row = tl.program_id(0).to(tl.int64)
++    batch_index = row // seq_len
++    sequence = row % seq_len
++    cols = tl.arange(0, BLOCK)
++    mask = cols < CHUNK
++    for rank in tl.static_range(WORLD):
++        source = ((rank * seq_len + sequence) * batch + batch_index) * CHUNK
++        values = tl.load(x_ptr + source + cols, mask=mask)
++        tl.store(
++            out_ptr + row * out_row_stride + rank * CHUNK + cols, values, mask=mask
++        )
++
++
++def _row_stride(out: torch.Tensor, x: torch.Tensor) -> int | None:
++    world, seq, batch, heads, head_dim = x.shape
++    expected = (batch, seq, world * heads, head_dim)
++    if out.shape != expected or out.dtype != x.dtype or out.device != x.device:
++        return None
++    if out.stride(-1) != 1 or out.stride(-2) != head_dim:
++        return None
++    if batch > 1 and out.stride(0) != seq * out.stride(1):
++        return None
++    return out.stride(1)
++
++
++def can_use_usp_merge_heads_triton(
++    x: torch.Tensor, out: torch.Tensor | None = None
++) -> bool:
++    return (
++        torch.version.hip is not None
++        and x.is_cuda
++        and x.dim() == 5
++        and x.dtype in _SUPPORTED_DTYPES
++        and x.numel() > 0
++        and x.is_contiguous()
++        and (out is None or _row_stride(out, x) is not None)
++    )
++
++
++def usp_merge_heads_triton(
++    x: torch.Tensor, out: torch.Tensor | None = None
++) -> torch.Tensor:
++    world, seq, batch, heads, head_dim = x.shape
++    if out is None:
++        out = x.new_empty((batch, seq, world * heads, head_dim))
++    chunk = heads * head_dim
++    with torch.cuda.device(x.device):
++        _usp_merge_heads_rows_kernel[(batch * seq,)](
++            out,
++            x,
++            seq,
++            batch,
++            _row_stride(out, x),
++            CHUNK=chunk,
++            WORLD=world,
++            BLOCK=triton.next_power_of_2(chunk),
++            num_warps=4,
++        )
++    return out
+diff --git a/python/sglang/kernels/ops/diffusion/quant/__init__.py b/python/sglang/kernels/ops/diffusion/quant/__init__.py
+new file mode 100644
+index 0000000000..9881313609
+--- /dev/null
++++ b/python/sglang/kernels/ops/diffusion/quant/__init__.py
+@@ -0,0 +1 @@
++# SPDX-License-Identifier: Apache-2.0
+diff --git a/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py b/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py
+new file mode 100644
+index 0000000000..18e8b03ce0
+--- /dev/null
++++ b/python/sglang/kernels/ops/diffusion/quant/fused_act_fp8_triton.py
+@@ -0,0 +1,190 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Fused activation + dynamic per-token FP8 quantization kernels for AMD gfx950.
++
++Eliminates intermediate BF16 HBM round-trips and standalone per_token_quant_hip
++launches before Online FP8 GEMMs on MiniMax-H3 (SwiGLU -> fc2) and Wan2.2
++(GELU-tanh -> ff2).
++"""
++
++from __future__ import annotations
++
++import torch
++import triton
++import triton.language as tl
++
++_FP8_MAX = tl.constexpr(448.0)
++
++
++@triton.jit
++def _swiglu_per_token_fp8_kernel(
++    x_ptr,
++    q_ptr,
++    scale_ptr,
++    stride_xm,
++    stride_qm,
++    N: tl.constexpr,
++    BLOCK_N: tl.constexpr,
++):
++    """Fused silu(gate) * up + dynamic per-token E4M3FN FP8 quantization.
++
++    Input ``x`` has shape ``[M, 2 * N]`` with ``gate = x[:, :N]``, ``up = x[:, N:]``.
++    Outputs ``q`` ``[M, N]`` float8_e4m3fn and ``scale`` ``[M, 1]`` float32.
++    """
++    row = tl.program_id(0).to(tl.int64)
++    x_row = x_ptr + row * stride_xm
++    q_row = q_ptr + row * stride_qm
++
++    # Pass 1: compute SwiGLU and track row absmax (single pass when N <= BLOCK_N)
++    if BLOCK_N >= N:
++        offs = tl.arange(0, BLOCK_N)
++        mask = offs < N
++        gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++        up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
++        val = (gate * tl.sigmoid(gate)) * up
++        amax = tl.max(tl.abs(val), axis=0)
++        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
++        inv_scale = 1.0 / scale
++        qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
++        tl.store(q_row + offs, qval, mask=mask)
++        tl.store(scale_ptr + row, scale)
++    else:
++        amax = 0.0
++        for start in range(0, N, BLOCK_N):
++            offs = start + tl.arange(0, BLOCK_N)
++            mask = offs < N
++            gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++            up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
++            val = (gate * tl.sigmoid(gate)) * up
++            amax = tl.maximum(amax, tl.max(tl.abs(val), axis=0))
++        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
++        inv_scale = 1.0 / scale
++        tl.store(scale_ptr + row, scale)
++        for start in range(0, N, BLOCK_N):
++            offs = start + tl.arange(0, BLOCK_N)
++            mask = offs < N
++            gate = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++            up = tl.load(x_row + N + offs, mask=mask, other=0.0).to(tl.float32)
++            val = (gate * tl.sigmoid(gate)) * up
++            qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
++            tl.store(q_row + offs, qval, mask=mask)
++
++
++@triton.jit
++def _gelu_tanh_per_token_fp8_kernel(
++    x_ptr,
++    bias_ptr,
++    q_ptr,
++    scale_ptr,
++    stride_xm,
++    stride_qm,
++    N: tl.constexpr,
++    BLOCK_N: tl.constexpr,
++    HAS_BIAS: tl.constexpr,
++):
++    """Fused optional bias + approximate GELU (tanh) + dynamic per-token FP8 quant."""
++    row = tl.program_id(0).to(tl.int64)
++    x_row = x_ptr + row * stride_xm
++    q_row = q_ptr + row * stride_qm
++    k0 = 0.7978845608028654  # sqrt(2 / pi)
++    k1 = 0.044715
++
++    if BLOCK_N >= N:
++        offs = tl.arange(0, BLOCK_N)
++        mask = offs < N
++        v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++        if HAS_BIAS:
++            v = v + tl.load(bias_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++        inner = k0 * (v + k1 * v * v * v)
++        t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
++        val = 0.5 * v * (1.0 + t)
++        amax = tl.max(tl.abs(val), axis=0)
++        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
++        inv_scale = 1.0 / scale
++        qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
++        tl.store(q_row + offs, qval, mask=mask)
++        tl.store(scale_ptr + row, scale)
++    else:
++        amax = 0.0
++        for start in range(0, N, BLOCK_N):
++            offs = start + tl.arange(0, BLOCK_N)
++            mask = offs < N
++            v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++            if HAS_BIAS:
++                v = v + tl.load(bias_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++            inner = k0 * (v + k1 * v * v * v)
++            t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
++            val = 0.5 * v * (1.0 + t)
++            amax = tl.maximum(amax, tl.max(tl.abs(val), axis=0))
++        scale = tl.maximum(amax / _FP8_MAX, 1e-12)
++        inv_scale = 1.0 / scale
++        tl.store(scale_ptr + row, scale)
++        for start in range(0, N, BLOCK_N):
++            offs = start + tl.arange(0, BLOCK_N)
++            mask = offs < N
++            v = tl.load(x_row + offs, mask=mask, other=0.0).to(tl.float32)
++            if HAS_BIAS:
++                v = v + tl.load(bias_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++            inner = k0 * (v + k1 * v * v * v)
++            t = 2.0 * tl.sigmoid(2.0 * inner) - 1.0
++            val = 0.5 * v * (1.0 + t)
++            qval = tl.clamp(val * inv_scale, -_FP8_MAX, _FP8_MAX).to(tl.float8e4nv)
++            tl.store(q_row + offs, qval, mask=mask)
++
++
++def silu_mul_per_token_fp8(hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.dtype]:
++    """Fused SwiGLU + dynamic per-token FP8 quant for MiniMax-H3 fc1 -> fc2."""
++    orig_shape = hidden.shape
++    orig_dtype = hidden.dtype
++    x2d = hidden.reshape(-1, orig_shape[-1])
++    if not x2d.is_contiguous():
++        x2d = x2d.contiguous()
++    M, N2 = x2d.shape
++    N = N2 // 2
++    q = torch.empty((M, N), dtype=torch.float8_e4m3fn, device=x2d.device)
++    scale = torch.empty((M, 1), dtype=torch.float32, device=x2d.device)
++    # Single-pass when N <= 16384 (MiniMax-H3 N=14336 fits in 16384 with num_warps=8!)
++    block_n = min(triton.next_power_of_2(N), 16384)
++    num_warps = 8 if block_n >= 4096 else 4
++    _swiglu_per_token_fp8_kernel[(M,)](
++        x2d,
++        q,
++        scale,
++        x2d.stride(0),
++        q.stride(0),
++        N=N,
++        BLOCK_N=block_n,
++        num_warps=num_warps,
++    )
++    return q.view(*orig_shape[:-1], N), scale, orig_dtype
++
++
++def gelu_tanh_per_token_fp8(
++    hidden: torch.Tensor,
++    bias: torch.Tensor | None = None,
++) -> tuple[torch.Tensor, torch.Tensor, torch.dtype]:
++    """Fused optional bias + approximate GELU (tanh) + dynamic per-token FP8 quant."""
++    orig_shape = hidden.shape
++    orig_dtype = hidden.dtype
++    x2d = hidden.reshape(-1, orig_shape[-1])
++    if not x2d.is_contiguous():
++        x2d = x2d.contiguous()
++    M, N = x2d.shape
++    q = torch.empty((M, N), dtype=torch.float8_e4m3fn, device=x2d.device)
++    scale = torch.empty((M, 1), dtype=torch.float32, device=x2d.device)
++    has_bias = bias is not None
++    b_in = bias.contiguous() if has_bias else x2d
++    block_n = min(triton.next_power_of_2(N), 16384)
++    num_warps = 8 if block_n >= 4096 else 4
++    _gelu_tanh_per_token_fp8_kernel[(M,)](
++        x2d,
++        b_in,
++        q,
++        scale,
++        x2d.stride(0),
++        q.stride(0),
++        N=N,
++        BLOCK_N=block_n,
++        HAS_BIAS=has_bias,
++        num_warps=num_warps,
++    )
++    return q.view(*orig_shape[:-1], N), scale, orig_dtype
+diff --git a/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py b/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py
+new file mode 100644
+index 0000000000..50e0de941a
+--- /dev/null
++++ b/python/sglang/kernels/ops/diffusion/rope/rmsnorm_interleaved_rope_triton.py
+@@ -0,0 +1,686 @@
++# SPDX-License-Identifier: Apache-2.0
++"""RMSNorm across heads fused with GPT-J (interleaved) RoPE for q and k in one launch."""
++
++import torch
++import triton
++import triton.language as tl
++
++
++@triton.jit
++def _rmsnorm_interleaved_rope_qk_kernel(
++    q_out_ptr,
++    k_out_ptr,
++    q_ptr,
++    k_ptr,
++    wq_ptr,
++    wk_ptr,
++    cos_ptr,
++    sin_ptr,
++    num_heads,
++    cos_rows,
++    stride_q_tok,
++    stride_k_tok,
++    stride_cs_tok,
++    eps,
++    HEAD_DIM: tl.constexpr,
++    BLOCK_HEADS: tl.constexpr,
++):
++    tok = tl.program_id(0).to(tl.int64)
++    is_q = tl.program_id(1) == 0
++    half: tl.constexpr = HEAD_DIM // 2
++    heads = tl.arange(0, BLOCK_HEADS)
++    offs = heads[:, None] * HEAD_DIM + tl.arange(0, HEAD_DIM)[None, :]
++    mask = (heads < num_heads)[:, None]
++    src = tl.where(is_q, q_ptr + tok * stride_q_tok, k_ptr + tok * stride_k_tok)
++    dst = tl.where(is_q, q_out_ptr, k_out_ptr) + tok * num_heads * HEAD_DIM
++    w_ptr = tl.where(is_q, wq_ptr, wk_ptr)
++    x_raw = tl.load(src + offs, mask=mask, other=0.0)
++    x = x_raw.to(tl.float32)
++    w = tl.load(w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++
++    sum_sq = tl.sum(tl.sum(x * x, axis=1), axis=0)
++    rstd = tl.math.rsqrt(sum_sq / (num_heads * HEAD_DIM) + eps)
++    y = (x * rstd * w).to(x_raw.dtype).to(tl.float32)
++
++    y1, y2 = tl.split(tl.reshape(y, (BLOCK_HEADS, half, 2)))
++    cs = (tok % cos_rows) * stride_cs_tok + tl.arange(0, half)
++    cos = tl.load(cos_ptr + cs).to(tl.float32)[None, :]
++    sin = tl.load(sin_ptr + cs).to(tl.float32)[None, :]
++    o1 = tl.fma(-y2, sin, y1 * cos).to(x_raw.dtype)
++    o2 = tl.fma(y1, sin, y2 * cos).to(x_raw.dtype)
++    tl.store(
++        dst + offs, tl.reshape(tl.join(o1, o2), (BLOCK_HEADS, HEAD_DIM)), mask=mask
++    )
++
++
++def can_use_rmsnorm_interleaved_rope_qk(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    weight_q: torch.Tensor,
++    weight_k: torch.Tensor,
++    cos: torch.Tensor,
++    sin: torch.Tensor,
++    head_size: int,
++) -> bool:
++    if q.dim() < 2:
++        return False
++    hidden = q.shape[-1]
++    return (
++        q.is_cuda
++        and torch.version.hip is not None
++        and all(t.device == q.device for t in (k, weight_q, weight_k, cos, sin))
++        and q.shape == k.shape
++        and q.dtype == k.dtype
++        and q.dtype in (torch.bfloat16, torch.float16)
++        and q.stride(-1) == 1
++        and k.stride(-1) == 1
++        and head_size >= 2
++        and triton.next_power_of_2(head_size) == head_size
++        and hidden >= head_size
++        and hidden % head_size == 0
++        and weight_q.shape == (hidden,)
++        and weight_k.shape == (hidden,)
++        and weight_q.dtype == weight_k.dtype
++        and weight_q.is_contiguous()
++        and weight_k.is_contiguous()
++        and cos.dim() == 2
++        and cos.shape == sin.shape
++        and cos.shape[-1] == head_size // 2
++        and q.shape[-2] == cos.shape[0]
++    )
++
++
++def rmsnorm_interleaved_rope_qk(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    weight_q: torch.Tensor,
++    weight_k: torch.Tensor,
++    eps: float,
++    cos: torch.Tensor,
++    sin: torch.Tensor,
++    head_size: int,
++) -> tuple[torch.Tensor, torch.Tensor]:
++    hidden = q.shape[-1]
++    num_heads = hidden // head_size
++    q2d = q.reshape(-1, hidden)
++    k2d = k.reshape(-1, hidden)
++    cos = cos.contiguous()
++    sin = sin.contiguous()
++    num_tokens = q2d.shape[0]
++    out_shape = (*q.shape[:-1], num_heads, head_size)
++    q_out = torch.empty(out_shape, dtype=q.dtype, device=q.device)
++    k_out = torch.empty(out_shape, dtype=k.dtype, device=k.device)
++    _rmsnorm_interleaved_rope_qk_kernel[(num_tokens, 2)](
++        q_out,
++        k_out,
++        q2d,
++        k2d,
++        weight_q,
++        weight_k,
++        cos,
++        sin,
++        num_heads,
++        cos.shape[0],
++        q2d.stride(0),
++        k2d.stride(0),
++        cos.stride(0),
++        eps,
++        HEAD_DIM=head_size,
++        BLOCK_HEADS=triton.next_power_of_2(num_heads),
++        num_warps=4,
++    )
++    return q_out, k_out
++
++
++@triton.jit
++def _rmsnorm_interleaved_rope_pack_sdma_qk_2g_kernel(
++    q_ptr,
++    k_ptr,
++    wq_ptr,
++    wk_ptr,
++    bq_ptr,
++    bk_ptr,
++    cos_ptr,
++    sin_ptr,
++    qs0_ptr,
++    ks0_ptr,
++    oq0_ptr,
++    ok0_ptr,
++    qs1_ptr,
++    ks1_ptr,
++    oq1_ptr,
++    ok1_ptr,
++    num_heads,
++    cos_rows,
++    stride_q_tok,
++    stride_k_tok,
++    stride_cs_tok,
++    stride_s0_p,
++    stride_s0_t,
++    stride_o0_t,
++    stride_s1_p,
++    stride_s1_t,
++    stride_o1_t,
++    eps,
++    RANK: tl.constexpr,
++    G0: tl.constexpr,
++    HL: tl.constexpr,
++    HEAD_DIM: tl.constexpr,
++    BLOCK_HEADS: tl.constexpr,
++    HAS_BIAS: tl.constexpr,
++):
++    tok = tl.program_id(0).to(tl.int64)
++    is_q = tl.program_id(1) == 0
++    half: tl.constexpr = HEAD_DIM // 2
++    heads = tl.arange(0, BLOCK_HEADS)
++    d_offs = tl.arange(0, HEAD_DIM)
++    offs = heads[:, None] * HEAD_DIM + d_offs[None, :]
++    mask = (heads < num_heads)[:, None]
++
++    src = tl.where(is_q, q_ptr + tok * stride_q_tok, k_ptr + tok * stride_k_tok)
++    w_ptr = tl.where(is_q, wq_ptr, wk_ptr)
++    x_raw = tl.load(src + offs, mask=mask, other=0.0)
++    if HAS_BIAS:
++        b_ptr = tl.where(is_q, bq_ptr, bk_ptr)
++        b = tl.load(b_ptr + offs, mask=mask, other=0.0)
++        x_raw = (x_raw.to(tl.float32) + b.to(tl.float32)).to(x_raw.dtype)
++    x = x_raw.to(tl.float32)
++    w = tl.load(w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++
++    sum_sq = tl.sum(tl.sum(x * x, axis=1), axis=0)
++    rstd = tl.math.rsqrt(sum_sq / (num_heads * HEAD_DIM) + eps)
++    y = (x * rstd * w).to(x_raw.dtype).to(tl.float32)
++
++    y1, y2 = tl.split(tl.reshape(y, (BLOCK_HEADS, half, 2)))
++    cs = (tok % cos_rows) * stride_cs_tok + tl.arange(0, half)
++    cos = tl.load(cos_ptr + cs).to(tl.float32)[None, :]
++    sin = tl.load(sin_ptr + cs).to(tl.float32)[None, :]
++    o1 = tl.fma(-y2, sin, y1 * cos).to(x_raw.dtype)
++    o2 = tl.fma(y1, sin, y2 * cos).to(x_raw.dtype)
++    out_2d = tl.reshape(tl.join(o1, o2), (BLOCK_HEADS, HEAD_DIM))
++
++    peer = heads // HL
++    h_loc = heads % HL
++    in_g0 = h_loc < G0
++    is_own = peer == RANK
++    h_in_g = tl.where(in_g0, h_loc, h_loc - G0)
++    p64 = peer.to(tl.int64)
++
++    s0_base = tl.where(is_q, qs0_ptr, ks0_ptr)
++    o0_base = tl.where(is_q, oq0_ptr, ok0_ptr)
++    s1_base = tl.where(is_q, qs1_ptr, ks1_ptr)
++    o1_base = tl.where(is_q, oq1_ptr, ok1_ptr)
++
++    ptr_g0_send = s0_base + p64 * stride_s0_p + tok * stride_s0_t + h_in_g * HEAD_DIM
++    ptr_g0_own = o0_base + tok * stride_o0_t + h_in_g * HEAD_DIM
++    ptr_g1_send = s1_base + p64 * stride_s1_p + tok * stride_s1_t + h_in_g * HEAD_DIM
++    ptr_g1_own = o1_base + tok * stride_o1_t + h_in_g * HEAD_DIM
++
++    row_ptr = tl.where(
++        in_g0,
++        tl.where(is_own, ptr_g0_own, ptr_g0_send),
++        tl.where(is_own, ptr_g1_own, ptr_g1_send),
++    )
++    tl.store(row_ptr[:, None] + d_offs[None, :], out_2d, mask=mask)
++
++
++def rmsnorm_interleaved_rope_pack_sdma_qk_2g(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    weight_q: torch.Tensor,
++    weight_k: torch.Tensor,
++    eps: float,
++    cos: torch.Tensor,
++    sin: torch.Tensor,
++    qs0: torch.Tensor,
++    ks0: torch.Tensor,
++    oq0: torch.Tensor,
++    ok0: torch.Tensor,
++    qs1: torch.Tensor,
++    ks1: torch.Tensor,
++    oq1: torch.Tensor,
++    ok1: torch.Tensor,
++    *,
++    world: int,
++    rank: int,
++    g0: int,
++    hl: int,
++    head_size: int = 128,
++    bias_q: torch.Tensor | None = None,
++    bias_k: torch.Tensor | None = None,
++) -> None:
++    """Single-launch across-heads QK-RMSNorm (+ optional bias) + interleaved RoPE +
++    direct 2-group SDMA send/local pack for Wan2.2."""
++    s_local = q.shape[0]
++    num_heads = world * hl
++    g1 = hl - g0
++    w0 = g0 * head_size
++    w1 = g1 * head_size
++    qs0_3 = qs0.view(world, s_local, w0)
++    ks0_3 = ks0.view(world, s_local, w0)
++    oq0_2 = oq0.view(s_local, w0)
++    ok0_2 = ok0.view(s_local, w0)
++    qs1_3 = qs1.view(world, s_local, w1)
++    ks1_3 = ks1.view(world, s_local, w1)
++    oq1_2 = oq1.view(s_local, w1)
++    ok1_2 = ok1.view(s_local, w1)
++    has_bias = bias_q is not None and bias_k is not None
++    block_heads = triton.next_power_of_2(num_heads)
++    _rmsnorm_interleaved_rope_pack_sdma_qk_2g_kernel[(s_local, 2)](
++        q,
++        k,
++        weight_q,
++        weight_k,
++        bias_q if has_bias else q,
++        bias_k if has_bias else k,
++        cos,
++        sin,
++        qs0_3,
++        ks0_3,
++        oq0_2,
++        ok0_2,
++        qs1_3,
++        ks1_3,
++        oq1_2,
++        ok1_2,
++        num_heads,
++        cos.shape[0],
++        q.stride(0),
++        k.stride(0),
++        cos.stride(0),
++        qs0_3.stride(0),
++        qs0_3.stride(1),
++        oq0_2.stride(0),
++        qs1_3.stride(0),
++        qs1_3.stride(1),
++        oq1_2.stride(0),
++        eps,
++        RANK=rank,
++        G0=g0,
++        HL=hl,
++        HEAD_DIM=head_size,
++        BLOCK_HEADS=block_heads,
++        HAS_BIAS=has_bias,
++        num_warps=4,
++    )
++
++
++@triton.jit
++def _pack_sdma_v_bias_kernel(
++    v_ptr,
++    bias_ptr,
++    vs_ptr,
++    own_v_ptr,
++    s_local,
++    stride_vt,
++    stride_sp,
++    stride_st,
++    stride_ot,
++    RANK: tl.constexpr,
++    WIDTH: tl.constexpr,
++    BLOCK: tl.constexpr,
++    BLOCK_T: tl.constexpr,
++    HAS_BIAS: tl.constexpr,
++):
++    t0 = tl.program_id(0).to(tl.int64) * BLOCK_T
++    peer = tl.program_id(1)
++    toks = t0 + tl.arange(0, BLOCK_T)
++    cols = tl.arange(0, BLOCK)
++    mask = (toks[:, None] < s_local) & (cols[None, :] < WIDTH)
++    src_col = peer * WIDTH + cols
++    val = tl.load(v_ptr + toks[:, None] * stride_vt + src_col[None, :], mask=mask, other=0.0)
++    if HAS_BIAS:
++        b = tl.load(bias_ptr + src_col, mask=cols < WIDTH, other=0.0)
++        val = (val.to(tl.float32) + b.to(tl.float32)[None, :]).to(val.dtype)
++    if peer == RANK:
++        tl.store(own_v_ptr + toks[:, None] * stride_ot + cols[None, :], val, mask=mask)
++    else:
++        p64 = peer.to(tl.int64)
++        tl.store(
++            vs_ptr + p64 * stride_sp + toks[:, None] * stride_st + cols[None, :],
++            val,
++            mask=mask,
++        )
++
++
++def pack_sdma_v_with_bias(
++    v_in: torch.Tensor,
++    v_send: torch.Tensor,
++    own_v: torch.Tensor,
++    *,
++    world: int,
++    rank: int,
++    gh: int,
++    head_dim: int = 128,
++    bias_v: torch.Tensor | None = None,
++) -> None:
++    """Pack grouped V projection ``[s_local, world * gh * head_dim]`` (+ optional bias)
++    directly into SDMA peer send buffer and local rank slot."""
++    s_local = v_in.shape[0]
++    width = gh * head_dim
++    vs3 = v_send.view(world, s_local, width)
++    ov2 = own_v.view(s_local, width)
++    block_w = triton.next_power_of_2(width)
++    block_t = 8 if block_w <= 256 else (4 if block_w <= 512 else 2)
++    has_bias = bias_v is not None
++    _pack_sdma_v_bias_kernel[(triton.cdiv(s_local, block_t), world)](
++        v_in,
++        bias_v if has_bias else v_in,
++        vs3,
++        ov2,
++        s_local,
++        v_in.stride(0),
++        vs3.stride(0),
++        vs3.stride(1),
++        ov2.stride(0),
++        RANK=rank,
++        WIDTH=width,
++        BLOCK=block_w,
++        BLOCK_T=block_t,
++        HAS_BIAS=has_bias,
++        num_warps=4,
++    )
++
++
++@triton.jit
++def _rmsnorm_interleaved_rope_pack_sdma_qk_3g_kernel(
++    q_ptr,
++    k_ptr,
++    wq_ptr,
++    wk_ptr,
++    bq_ptr,
++    bk_ptr,
++    cos_ptr,
++    sin_ptr,
++    qs0_ptr,
++    ks0_ptr,
++    oq0_ptr,
++    ok0_ptr,
++    qs1_ptr,
++    ks1_ptr,
++    oq1_ptr,
++    ok1_ptr,
++    qs2_ptr,
++    ks2_ptr,
++    oq2_ptr,
++    ok2_ptr,
++    num_heads,
++    cos_rows,
++    stride_q_tok,
++    stride_k_tok,
++    stride_cs_tok,
++    s0_p,
++    s0_t,
++    o0_t,
++    s1_p,
++    s1_t,
++    o1_t,
++    s2_p,
++    s2_t,
++    o2_t,
++    eps,
++    RANK: tl.constexpr,
++    G0: tl.constexpr,
++    G1: tl.constexpr,
++    HL: tl.constexpr,
++    HEAD_DIM: tl.constexpr,
++    BLOCK_HEADS: tl.constexpr,
++    HAS_BIAS: tl.constexpr,
++):
++    tok = tl.program_id(0).to(tl.int64)
++    is_q = tl.program_id(1) == 0
++    half: tl.constexpr = HEAD_DIM // 2
++    heads = tl.arange(0, BLOCK_HEADS)
++    d_offs = tl.arange(0, HEAD_DIM)
++    offs = heads[:, None] * HEAD_DIM + d_offs[None, :]
++    mask = (heads < num_heads)[:, None]
++
++    src = tl.where(is_q, q_ptr + tok * stride_q_tok, k_ptr + tok * stride_k_tok)
++    w_ptr = tl.where(is_q, wq_ptr, wk_ptr)
++    x_raw = tl.load(src + offs, mask=mask, other=0.0)
++    if HAS_BIAS:
++        b_ptr = tl.where(is_q, bq_ptr, bk_ptr)
++        b = tl.load(b_ptr + offs, mask=mask, other=0.0)
++        x_raw = (x_raw.to(tl.float32) + b.to(tl.float32)).to(x_raw.dtype)
++    x = x_raw.to(tl.float32)
++    w = tl.load(w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
++
++    sum_sq = tl.sum(tl.sum(x * x, axis=1), axis=0)
++    rstd = tl.math.rsqrt(sum_sq / (num_heads * HEAD_DIM) + eps)
++    y = (x * rstd * w).to(x_raw.dtype).to(tl.float32)
++
++    y1, y2 = tl.split(tl.reshape(y, (BLOCK_HEADS, half, 2)))
++    cs = (tok % cos_rows) * stride_cs_tok + tl.arange(0, half)
++    cos = tl.load(cos_ptr + cs).to(tl.float32)[None, :]
++    sin = tl.load(sin_ptr + cs).to(tl.float32)[None, :]
++    o1 = tl.fma(-y2, sin, y1 * cos).to(x_raw.dtype)
++    o2 = tl.fma(y1, sin, y2 * cos).to(x_raw.dtype)
++    out_2d = tl.reshape(tl.join(o1, o2), (BLOCK_HEADS, HEAD_DIM))
++
++    peer = heads // HL
++    h_loc = heads % HL
++    in_g0 = h_loc < G0
++    in_g1 = (h_loc >= G0) & (h_loc < G0 + G1)
++    is_own = peer == RANK
++    p64 = peer.to(tl.int64)
++
++    s0_b = tl.where(is_q, qs0_ptr, ks0_ptr)
++    o0_b = tl.where(is_q, oq0_ptr, ok0_ptr)
++    s1_b = tl.where(is_q, qs1_ptr, ks1_ptr)
++    o1_b = tl.where(is_q, oq1_ptr, ok1_ptr)
++    s2_b = tl.where(is_q, qs2_ptr, ks2_ptr)
++    o2_b = tl.where(is_q, oq2_ptr, ok2_ptr)
++
++    p0 = tl.where(
++        is_own,
++        o0_b + tok * o0_t + h_loc * HEAD_DIM,
++        s0_b + p64 * s0_p + tok * s0_t + h_loc * HEAD_DIM,
++    )
++    p1 = tl.where(
++        is_own,
++        o1_b + tok * o1_t + (h_loc - G0) * HEAD_DIM,
++        s1_b + p64 * s1_p + tok * s1_t + (h_loc - G0) * HEAD_DIM,
++    )
++    p2 = tl.where(
++        is_own,
++        o2_b + tok * o2_t + (h_loc - G0 - G1) * HEAD_DIM,
++        s2_b + p64 * s2_p + tok * s2_t + (h_loc - G0 - G1) * HEAD_DIM,
++    )
++    row_ptr = tl.where(in_g0, p0, tl.where(in_g1, p1, p2))
++    tl.store(row_ptr[:, None] + d_offs[None, :], out_2d, mask=mask)
++
++
++def rmsnorm_interleaved_rope_pack_sdma_qk_3g(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    weight_q: torch.Tensor,
++    weight_k: torch.Tensor,
++    eps: float,
++    cos: torch.Tensor,
++    sin: torch.Tensor,
++    qs0: torch.Tensor,
++    ks0: torch.Tensor,
++    oq0: torch.Tensor,
++    ok0: torch.Tensor,
++    qs1: torch.Tensor,
++    ks1: torch.Tensor,
++    oq1: torch.Tensor,
++    ok1: torch.Tensor,
++    qs2: torch.Tensor,
++    ks2: torch.Tensor,
++    oq2: torch.Tensor,
++    ok2: torch.Tensor,
++    *,
++    world: int,
++    rank: int,
++    g0: int,
++    g1: int,
++    hl: int,
++    head_size: int = 128,
++    bias_q: torch.Tensor | None = None,
++    bias_k: torch.Tensor | None = None,
++) -> None:
++    """Single-launch across-heads QK-RMSNorm (+ optional bias) + interleaved RoPE +
++    direct 3-group SDMA send/local pack for Wan2.2."""
++    s_local = q.shape[0]
++    num_heads = world * hl
++    g2 = hl - g0 - g1
++    w0, w1, w2 = g0 * head_size, g1 * head_size, g2 * head_size
++    qs0_3 = qs0.view(world, s_local, w0)
++    ks0_3 = ks0.view(world, s_local, w0)
++    oq0_2 = oq0.view(s_local, w0)
++    ok0_2 = ok0.view(s_local, w0)
++    qs1_3 = qs1.view(world, s_local, w1)
++    ks1_3 = ks1.view(world, s_local, w1)
++    oq1_2 = oq1.view(s_local, w1)
++    ok1_2 = ok1.view(s_local, w1)
++    qs2_3 = qs2.view(world, s_local, w2)
++    ks2_3 = ks2.view(world, s_local, w2)
++    oq2_2 = oq2.view(s_local, w2)
++    ok2_2 = ok2.view(s_local, w2)
++    has_bias = bias_q is not None and bias_k is not None
++    block_heads = triton.next_power_of_2(num_heads)
++    _rmsnorm_interleaved_rope_pack_sdma_qk_3g_kernel[(s_local, 2)](
++        q,
++        k,
++        weight_q,
++        weight_k,
++        bias_q if has_bias else q,
++        bias_k if has_bias else k,
++        cos,
++        sin,
++        qs0_3,
++        ks0_3,
++        oq0_2,
++        ok0_2,
++        qs1_3,
++        ks1_3,
++        oq1_2,
++        ok1_2,
++        qs2_3,
++        ks2_3,
++        oq2_2,
++        ok2_2,
++        num_heads,
++        cos.shape[0],
++        q.stride(0),
++        k.stride(0),
++        cos.stride(0),
++        qs0_3.stride(0),
++        qs0_3.stride(1),
++        oq0_2.stride(0),
++        qs1_3.stride(0),
++        qs1_3.stride(1),
++        oq1_2.stride(0),
++        qs2_3.stride(0),
++        qs2_3.stride(1),
++        oq2_2.stride(0),
++        eps,
++        RANK=rank,
++        G0=g0,
++        G1=g1,
++        HL=hl,
++        HEAD_DIM=head_size,
++        BLOCK_HEADS=block_heads,
++        HAS_BIAS=has_bias,
++        num_warps=4,
++    )
++
++
++@triton.jit
++def _pack_sdma_v_2g_bias_kernel(
++    v_ptr,
++    bias_ptr,
++    vs1_ptr,
++    ov1_ptr,
++    vs2_ptr,
++    ov2_ptr,
++    s_local,
++    stride_vt,
++    s1_p,
++    s1_t,
++    o1_t,
++    s2_p,
++    s2_t,
++    o2_t,
++    RANK: tl.constexpr,
++    W1: tl.constexpr,
++    W2: tl.constexpr,
++    BLOCK: tl.constexpr,
++    BLOCK_T: tl.constexpr,
++    HAS_BIAS: tl.constexpr,
++):
++    t0 = tl.program_id(0).to(tl.int64) * BLOCK_T
++    peer = tl.program_id(1)
++    is_g2 = tl.program_id(2) == 1
++    toks = t0 + tl.arange(0, BLOCK_T)
++    cols = tl.arange(0, BLOCK)
++    width = tl.where(is_g2, W2, W1)
++    mask = (toks[:, None] < s_local) & (cols[None, :] < width)
++    w_tot = W1 + W2
++    src_col = peer * w_tot + tl.where(is_g2, W1, 0) + cols
++    val = tl.load(v_ptr + toks[:, None] * stride_vt + src_col[None, :], mask=mask, other=0.0)
++    if HAS_BIAS:
++        b = tl.load(bias_ptr + src_col, mask=cols < width, other=0.0)
++        val = (val.to(tl.float32) + b.to(tl.float32)[None, :]).to(val.dtype)
++    p64 = peer.to(tl.int64)
++    if peer == RANK:
++        dst = tl.where(is_g2, ov2_ptr + toks[:, None] * o2_t, ov1_ptr + toks[:, None] * o1_t)
++        tl.store(dst + cols[None, :], val, mask=mask)
++    else:
++        dst = tl.where(
++            is_g2,
++            vs2_ptr + p64 * s2_p + toks[:, None] * s2_t,
++            vs1_ptr + p64 * s1_p + toks[:, None] * s1_t,
++        )
++        tl.store(dst + cols[None, :], val, mask=mask)
++
++
++def pack_sdma_v_2g_with_bias(
++    v_in: torch.Tensor,
++    vs1: torch.Tensor,
++    ov1: torch.Tensor,
++    vs2: torch.Tensor,
++    ov2: torch.Tensor,
++    *,
++    world: int,
++    rank: int,
++    g1: int,
++    g2: int,
++    head_dim: int = 128,
++    bias_v: torch.Tensor | None = None,
++) -> None:
++    """Pack combined V_rest ``[s_local, world * (g1 + g2) * head_dim]`` (+ optional bias)
++    directly into SDMA group-1 and group-2 send/local buffers in one launch."""
++    s_local = v_in.shape[0]
++    w1, w2 = g1 * head_dim, g2 * head_dim
++    vs1_3 = vs1.view(world, s_local, w1)
++    ov1_2 = ov1.view(s_local, w1)
++    vs2_3 = vs2.view(world, s_local, w2)
++    ov2_2 = ov2.view(s_local, w2)
++    block_w = triton.next_power_of_2(max(w1, w2))
++    block_t = 4 if block_w <= 512 else (2 if block_w <= 1024 else 1)
++    has_bias = bias_v is not None
++    _pack_sdma_v_2g_bias_kernel[(triton.cdiv(s_local, block_t), world, 2)](
++        v_in,
++        bias_v if has_bias else v_in,
++        vs1_3,
++        ov1_2,
++        vs2_3,
++        ov2_2,
++        s_local,
++        v_in.stride(0),
++        vs1_3.stride(0),
++        vs1_3.stride(1),
++        ov1_2.stride(0),
++        vs2_3.stride(0),
++        vs2_3.stride(1),
++        ov2_2.stride(0),
++        RANK=rank,
++        W1=w1,
++        W2=w2,
++        BLOCK=block_w,
++        BLOCK_T=block_t,
++        HAS_BIAS=has_bias,
++        num_warps=4,
++    )
